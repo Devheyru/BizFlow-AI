@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getUserActiveOrganizations } from "@/lib/auth/guards";
-import type { TenantContext, PermissionKey } from "@/types/auth";
+import type { OrganizationSummary, PermissionKey, TenantContext } from "@/types/auth";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type TenantResolutionError =
@@ -14,6 +14,45 @@ export type TenantResolutionError =
 export type TenantResolutionResult =
   | { ok: true; context: TenantContext }
   | { ok: false; error: TenantResolutionError };
+
+const TENANT_CONTEXT_PROVENANCE_SYMBOL: unique symbol = Symbol(
+  "bizflow.resolved_tenant_context_provenance"
+);
+const TENANT_CONTEXT_PROVENANCE_TOKEN = Object.freeze({
+  issuer: "resolveTenantContext",
+} as const);
+const verifiedResolvedTenantContexts = new WeakSet<TenantContext>();
+
+/**
+ * Runtime provenance predicate verifying that `context` is the exact frozen instance
+ * returned by `resolveTenantContext()` (cannot be forged via structural literals, spreads,
+ * `Object.assign`, `Object.create`, proxies, or symbol snooping).
+ */
+export function isResolvedTenantContext(context: unknown): context is TenantContext {
+  if (!context || typeof context !== "object") {
+    return false;
+  }
+  const candidate = context as TenantContext &
+    Partial<Record<typeof TENANT_CONTEXT_PROVENANCE_SYMBOL, unknown>>;
+  return (
+    verifiedResolvedTenantContexts.has(candidate) &&
+    Object.hasOwn(candidate, TENANT_CONTEXT_PROVENANCE_SYMBOL) &&
+    candidate[TENANT_CONTEXT_PROVENANCE_SYMBOL] === TENANT_CONTEXT_PROVENANCE_TOKEN
+  );
+}
+
+/**
+ * Verifies at runtime that a `TenantContext` originated directly from `resolveTenantContext()`.
+ * Throws `INVALID_TENANT_CONTEXT` for forged, copied, spread, or unverified context objects.
+ */
+export function assertResolvedTenantContext(context: TenantContext): TenantContext {
+  if (!isResolvedTenantContext(context)) {
+    throw new Error(
+      "INVALID_TENANT_CONTEXT: Tenant context must originate directly from resolveTenantContext()"
+    );
+  }
+  return context;
+}
 
 /**
  * Resolves tenant authorization and data context on the server without throwing navigation exceptions.
@@ -29,7 +68,10 @@ export type TenantResolutionResult =
  */
 export async function resolveTenantContext(
   slug: string,
-  options?: { supabaseClient?: SupabaseClient }
+  options?: {
+    supabaseClient?: SupabaseClient;
+    getUserActiveOrganizations?: (userId: string) => Promise<OrganizationSummary[]>;
+  }
 ): Promise<TenantResolutionResult> {
   const supabase = options?.supabaseClient || (await createClient());
 
@@ -54,7 +96,9 @@ export async function resolveTenantContext(
   }
 
   // 3. Resolve user's active organizations with RLS
-  const activeOrganizations = await getUserActiveOrganizations(user.id);
+  const loadActiveOrganizations =
+    options?.getUserActiveOrganizations ?? getUserActiveOrganizations;
+  const activeOrganizations = await loadActiveOrganizations(user.id);
   if (activeOrganizations.length === 0) {
     return { ok: false, error: "no_organizations" };
   }
@@ -67,7 +111,7 @@ export async function resolveTenantContext(
     .eq("is_active", true)
     .maybeSingle();
 
-  if (orgError || !organization) {
+  if (orgError || !organization || organization.is_active !== true) {
     return { ok: false, error: "not_found" };
   }
 
@@ -80,7 +124,13 @@ export async function resolveTenantContext(
     .eq("status", "active")
     .maybeSingle();
 
-  if (memError || !membership || membership.status !== "active") {
+  if (
+    memError ||
+    !membership ||
+    membership.status !== "active" ||
+    membership.organization_id !== organization.id ||
+    membership.user_id !== user.id
+  ) {
     return { ok: false, error: "forbidden" };
   }
 
@@ -110,16 +160,27 @@ export async function resolveTenantContext(
     permissions = rolePerms.map((rp) => rp.permission_id as PermissionKey);
   }
 
+  const resolvedContext: TenantContext = {
+    user: Object.freeze({ ...user }),
+    organization: Object.freeze({ ...organization }),
+    membership: Object.freeze({ ...membership }),
+    role: membership.role,
+    activeOrganizations: Object.freeze([...activeOrganizations]) as OrganizationSummary[],
+    permissions: Object.freeze([...permissions]) as PermissionKey[],
+  };
+
+  Object.defineProperty(resolvedContext, TENANT_CONTEXT_PROVENANCE_SYMBOL, {
+    value: TENANT_CONTEXT_PROVENANCE_TOKEN,
+    enumerable: false,
+    writable: false,
+    configurable: false,
+  });
+  Object.freeze(resolvedContext);
+  verifiedResolvedTenantContexts.add(resolvedContext);
+
   return {
     ok: true,
-    context: {
-      user,
-      organization,
-      membership,
-      role: membership.role,
-      activeOrganizations,
-      permissions,
-    },
+    context: resolvedContext,
   };
 }
 

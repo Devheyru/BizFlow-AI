@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { resolveTenantContext } from "@/lib/auth/context";
+import {
+  assertResolvedTenantContext,
+  isResolvedTenantContext,
+  resolveTenantContext,
+} from "@/lib/auth/context";
 import * as guards from "@/lib/auth/guards";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -365,6 +369,137 @@ describe("T036: resolveTenantContext Unit Tests", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error).toBe("forbidden");
+    }
+  });
+
+  it("mints unforgeable runtime provenance only inside resolveTenantContext and rejects fabricated, spread, or proxied contexts", async () => {
+    const mockOrg = {
+      id: "11111111-1111-4111-8111-111111111111",
+      name: "Store 1",
+      slug: "store-1",
+      business_type: "Retail",
+      country: "US",
+      currency: "USD",
+      timezone: "America/New_York",
+      is_active: true,
+    };
+    const mockMembership = {
+      id: "22222222-2222-4222-8222-222222222222",
+      organization_id: mockOrg.id,
+      user_id: "33333333-3333-4333-8333-333333333333",
+      role: "owner",
+      status: "active",
+    };
+
+    const mockClient = {
+      auth: {
+        getUser: vi.fn().mockResolvedValue({
+          data: {
+            user: {
+              id: mockMembership.user_id,
+              email: "owner@example.com",
+              email_confirmed_at: "2026-10-31",
+            },
+          },
+          error: null,
+        }),
+      },
+      from: vi.fn().mockImplementation((table: string) => {
+        if (table === "organizations") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                eq: vi.fn().mockReturnValue({
+                  maybeSingle: vi.fn().mockResolvedValue({ data: mockOrg, error: null }),
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === "organization_memberships") {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                eq: vi.fn().mockReturnValue({
+                  eq: vi.fn().mockReturnValue({
+                    maybeSingle: vi.fn().mockResolvedValue({ data: mockMembership, error: null }),
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === "permissions") {
+          return {
+            select: vi.fn().mockResolvedValue({
+              data: [{ id: "invoices:create" }],
+              error: null,
+            }),
+          };
+        }
+        return {};
+      }),
+    } as unknown as SupabaseClient;
+
+    const result = await resolveTenantContext("store-1", {
+      supabaseClient: mockClient,
+      getUserActiveOrganizations: async () => [
+        {
+          id: mockOrg.id,
+          name: mockOrg.name,
+          slug: mockOrg.slug,
+          businessType: mockOrg.business_type,
+          country: mockOrg.country,
+          currency: mockOrg.currency,
+          timezone: mockOrg.timezone,
+          isActive: true,
+          role: "owner",
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      throw new Error("Expected resolver success");
+    }
+
+    const realCtx = result.context;
+    expect(isResolvedTenantContext(realCtx)).toBe(true);
+    expect(assertResolvedTenantContext(realCtx)).toBe(realCtx);
+    expect(Object.isFrozen(realCtx)).toBe(true);
+    expect(Object.isFrozen(realCtx.organization)).toBe(true);
+    expect(Object.isFrozen(realCtx.membership)).toBe(true);
+
+    // Structural literal with identical values is rejected
+    const fabricated = {
+      user: realCtx.user,
+      organization: realCtx.organization,
+      membership: realCtx.membership,
+      role: realCtx.role,
+      activeOrganizations: realCtx.activeOrganizations,
+      permissions: realCtx.permissions,
+    };
+    expect(isResolvedTenantContext(fabricated)).toBe(false);
+    expect(() => assertResolvedTenantContext(fabricated)).toThrow(/INVALID_TENANT_CONTEXT/);
+
+    // Spread, Object.assign, Object.create, Proxy, and symbol-descriptor cloning all fail
+    const spreadCopy = { ...realCtx };
+    const assignCopy = Object.assign({}, realCtx);
+    const protoClone = Object.create(realCtx);
+    const proxyCopy = new Proxy(realCtx, {});
+    const symbolCloned: Record<PropertyKey, unknown> = { ...realCtx };
+    for (const sym of Object.getOwnPropertySymbols(realCtx)) {
+      const desc = Object.getOwnPropertyDescriptor(realCtx, sym);
+      if (desc) {
+        Object.defineProperty(symbolCloned, sym, desc);
+      }
+    }
+
+    for (const untrusted of [spreadCopy, assignCopy, protoClone, proxyCopy, symbolCloned]) {
+      expect(isResolvedTenantContext(untrusted)).toBe(false);
+      expect(() => assertResolvedTenantContext(untrusted as typeof realCtx)).toThrow(
+        /INVALID_TENANT_CONTEXT/
+      );
     }
   });
 });

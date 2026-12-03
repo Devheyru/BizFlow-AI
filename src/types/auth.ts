@@ -60,7 +60,24 @@ export type PermissionKey =
   | "returns:create"
   | "payments:read"
   | "refunds:read"
-  | "tax_settings:update";
+  | "tax_settings:update"
+  // Feature 006: Invoices & Expenses (16)
+  | "invoices:read"
+  | "invoices:create"
+  | "invoices:update"
+  | "invoices:issue"
+  | "invoices:cancel"
+  | "invoice_payments:read"
+  | "invoice_payments:create"
+  | "invoice_payments:reverse"
+  | "expenses:read"
+  | "expenses:create"
+  | "expenses:update"
+  | "expenses:pay"
+  | "expenses:void"
+  | "expense_categories:read"
+  | "expense_categories:manage"
+  | "financial_summaries:read";
 
 // ============================================================================
 // Server Action Result Pattern

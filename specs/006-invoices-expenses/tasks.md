@@ -61,19 +61,19 @@
 
 **⚠️ CRITICAL**: No user story work (`US1`–`US6`) starts until `T032` passes.
 
-- [ ] T020 Append 16 Feature 006 permission keys to `SYSTEM_PERMISSIONS` in `src/lib/auth/permissions.ts`
-- [ ] T021 Add Feature 006 role-permission mappings (`owner`, `admin`, `manager`, `cashier`) to `ROLE_PERMISSIONS` in `src/lib/auth/permissions.ts` (sequential after `T020`)
-- [ ] T022 [P] Extend `PermissionKey` union with the 16 Feature 006 keys in `src/types/auth.ts`
-- [ ] T023 [P] Add Feature 006 table and RPC definitions to `src/types/database.ts`
-- [ ] T024 [P] Define strict Invoice, InvoiceItem, InvoicePayment, PaymentReceipt, and CustomerInvoice domain types in `src/types/invoices.ts`
-- [ ] T025 [P] Define strict Expense, ExpenseCategory, ExpenseAttachment, and InvoicesExpensesSummary domain types in `src/types/expenses.ts`
-- [ ] T026 [P] Create SQLSTATE error mapper `mapInvoiceExpenseError()` covering `P0070`–`P0089` and shared codes in `src/lib/invoices/error-codes.ts`
-- [ ] T027 [P] Create canonical JSONB serialization helpers (reusing `formatCanonicalAmount` & `normalizeReferenceNo` from `src/lib/sales/canonical-hash.ts`) in `src/lib/invoices/canonical-hash.ts`
-- [ ] T028 [P] Create pure financial preview engine `calculateInvoiceTotals()` (with `line_net > 0` residual guard and zero-subtotal bypass) and `computeIsOverdue()` (reusing `getCurrencyExponent`) in `src/lib/invoices/financial-calc.ts`
-- [ ] T029 [P] Create expense badge helpers and safe attachment filename sanitizer in `src/lib/expenses/formatters.ts`
-- [ ] T030 [P] Create strict Zod validation schemas for invoices and invoice payments in `src/lib/validations/invoices.ts`
-- [ ] T031 [P] Create strict Zod validation schemas for categories, expenses, paid correction, attachments, and summary dates in `src/lib/validations/expenses.ts`
-- [ ] T032 Verify strict TypeScript compilation with zero `any` errors via `npm run typecheck`
+- [x] T020 Append 16 Feature 006 permission keys to `SYSTEM_PERMISSIONS` in `src/lib/auth/permissions.ts`
+- [x] T021 Add Feature 006 role-permission mappings (`owner`, `admin`, `manager`, `cashier`) to `ROLE_PERMISSIONS` in `src/lib/auth/permissions.ts` (sequential after `T020`)
+- [x] T022 [P] Extend `PermissionKey` union with the 16 Feature 006 keys in `src/types/auth.ts`
+- [x] T023 [P] Add Feature 006 table and RPC definitions to `src/types/database.ts`
+- [x] T024 [P] Define strict Invoice, InvoiceItem, InvoicePayment, PaymentReceipt, and CustomerInvoice domain types in `src/types/invoices.ts`
+- [x] T025 [P] Define strict Expense, ExpenseCategory, ExpenseAttachment, and InvoicesExpensesSummary domain types in `src/types/expenses.ts`
+- [x] T026 [P] Create SQLSTATE error mapper `mapInvoiceExpenseError()` covering `P0070`–`P0089` and shared codes in `src/lib/invoices/error-codes.ts`
+- [x] T027 [P] Create canonical JSONB serialization helpers (reusing `formatCanonicalAmount` & `normalizeReferenceNo` from `src/lib/sales/canonical-hash.ts`) in `src/lib/invoices/canonical-hash.ts`
+- [x] T028 [P] Create pure financial preview engine `calculateInvoiceTotals()` (with `line_net > 0` residual guard and zero-subtotal bypass) and `computeIsOverdue()` (reusing `getCurrencyExponent`) in `src/lib/invoices/financial-calc.ts`
+- [x] T029 [P] Create expense badge helpers and safe attachment filename sanitizer in `src/lib/expenses/formatters.ts`
+- [x] T030 [P] Create strict Zod validation schemas for invoices and invoice payments in `src/lib/validations/invoices.ts`
+- [x] T031 [P] Create strict Zod validation schemas for categories, expenses, paid correction, attachments, and summary dates in `src/lib/validations/expenses.ts`
+- [x] T032 Verify strict TypeScript compilation with zero `any` errors via `npm run typecheck`
 
 **Checkpoint**: Foundation ready — all User Stories `US1`–`US6` can now execute cleanly.
 

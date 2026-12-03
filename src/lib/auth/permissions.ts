@@ -42,6 +42,23 @@ export const SYSTEM_PERMISSIONS = [
   "payments:read",
   "refunds:read",
   "tax_settings:update",
+  // Feature 006: Invoices & Expenses (16)
+  "invoices:read",
+  "invoices:create",
+  "invoices:update",
+  "invoices:issue",
+  "invoices:cancel",
+  "invoice_payments:read",
+  "invoice_payments:create",
+  "invoice_payments:reverse",
+  "expenses:read",
+  "expenses:create",
+  "expenses:update",
+  "expenses:pay",
+  "expenses:void",
+  "expense_categories:read",
+  "expense_categories:manage",
+  "financial_summaries:read",
 ] as const;
 
 export type SystemPermission = (typeof SYSTEM_PERMISSIONS)[number];
@@ -87,6 +104,23 @@ export const ROLE_PERMISSIONS: Record<AppRole, readonly PermissionKey[]> = {
     "payments:read",
     "refunds:read",
     "tax_settings:update",
+    // Feature 006: Invoices & Expenses (all 16)
+    "invoices:read",
+    "invoices:create",
+    "invoices:update",
+    "invoices:issue",
+    "invoices:cancel",
+    "invoice_payments:read",
+    "invoice_payments:create",
+    "invoice_payments:reverse",
+    "expenses:read",
+    "expenses:create",
+    "expenses:update",
+    "expenses:pay",
+    "expenses:void",
+    "expense_categories:read",
+    "expense_categories:manage",
+    "financial_summaries:read",
   ],
   manager: [
     "employees:read",
@@ -114,6 +148,19 @@ export const ROLE_PERMISSIONS: Record<AppRole, readonly PermissionKey[]> = {
     "returns:create",
     "payments:read",
     "refunds:read",
+    // Feature 006: Invoices & Expenses (12: denies invoice_payments:reverse, expenses:void, expense_categories:manage, financial_summaries:read)
+    "invoices:read",
+    "invoices:create",
+    "invoices:update",
+    "invoices:issue",
+    "invoices:cancel",
+    "invoice_payments:read",
+    "invoice_payments:create",
+    "expenses:read",
+    "expenses:create",
+    "expenses:update",
+    "expenses:pay",
+    "expense_categories:read",
   ],
   cashier: [
     "products:read",
@@ -127,6 +174,7 @@ export const ROLE_PERMISSIONS: Record<AppRole, readonly PermissionKey[]> = {
     "sales:create",
     "returns:read",
     "payments:read",
+    // Feature 006: Invoices & Expenses (0 — strictly denied all 16)
   ],
 };
 
