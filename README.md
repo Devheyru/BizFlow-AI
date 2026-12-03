@@ -18,6 +18,7 @@
 ## Table of Contents
 
 - [Product Overview](#product-overview)
+- [Screenshots](#screenshots)
 - [Current Development Status](#current-development-status)
 - [Feature Roadmap](#feature-roadmap)
 - [Technology Stack](#technology-stack)
@@ -46,6 +47,36 @@ Retail businesses frequently struggle with fragmented operational tooling: one s
 - High-efficiency Point of Sale (POS) with receipt issuance and cash-drawer management.
 - Granular Role-Based Access Control (RBAC) separating Owners, Admins, Managers, and Cashiers.
 - AI-assisted business workflows, automated reordering suggestions, and executive operational insights.
+
+---
+
+## Screenshots
+
+All screenshots below show the running Dark Mode application populated with demonstration store data (`Horizon Retail & Supplies`):
+
+### Multi-Tenant Business Workspace (`/[slug]/dashboard`)
+![BizFlow AI Multi-Tenant Business Workspace](artifacts/upwork-showcase/screenshots/01-dashboard.png)
+
+### Live Point of Sale Checkout (`/[slug]/pos`)
+![BizFlow AI Point of Sale Checkout](artifacts/upwork-showcase/screenshots/04-pos-sales.png)
+
+### Inventory Levels & Replenishment Control (`/[slug]/inventory`)
+![BizFlow AI Inventory Levels and Replenishment Control](artifacts/upwork-showcase/screenshots/03-inventory.png)
+
+### Product Catalog Management (`/[slug]/products`)
+![BizFlow AI Product Catalog Management](artifacts/upwork-showcase/screenshots/02-products.png)
+
+### Sales Ledger & Transaction Filtering (`/[slug]/sales`)
+![BizFlow AI Sales Ledger and Transaction Filtering](artifacts/upwork-showcase/screenshots/05-sales-history.png)
+
+### Itemized Sale Detail & Margin Visibility (`/[slug]/sales/[id]`)
+![BizFlow AI Itemized Sale Detail](artifacts/upwork-showcase/screenshots/06-sale-detail.png)
+
+### Customer Directory (`/[slug]/customers`)
+![BizFlow AI Customer Directory](artifacts/upwork-showcase/screenshots/07-customers.png)
+
+### Workforce RBAC & Team Invitations (`/[slug]/employees`)
+![BizFlow AI Workforce RBAC and Team Invitations](artifacts/upwork-showcase/screenshots/08-employees.png)
 
 ---
 
