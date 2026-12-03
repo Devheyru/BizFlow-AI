@@ -107,10 +107,10 @@ describe("T046: TypeScript hasPermission 4-Rule Resolution Engine (FR-032, FR-03
   });
 
   describe("Rule 3: Automatic Owner Access for Registered Permissions", () => {
-    it("grants Owner access to all 33 registered system permissions dynamically", () => {
+    it("grants Owner access to all 49 registered system permissions dynamically", () => {
       const ownerCtx = createMockContext("owner");
 
-      expect(SYSTEM_PERMISSIONS).toHaveLength(33);
+      expect(SYSTEM_PERMISSIONS).toHaveLength(49);
       for (const permission of SYSTEM_PERMISSIONS) {
         expect(hasPermission(ownerCtx, permission)).toBe(true);
       }
@@ -126,7 +126,7 @@ describe("T046: TypeScript hasPermission 4-Rule Resolution Engine (FR-032, FR-03
   });
 
   describe("Rule 4: Deterministic Role-Permission Mappings for Non-Owners", () => {
-    it("grants Admin all 33 system permissions", () => {
+    it("grants Admin all 49 system permissions", () => {
       const adminCtx = createMockContext("admin");
 
       for (const permission of SYSTEM_PERMISSIONS) {
@@ -294,6 +294,83 @@ describe("T046: TypeScript hasPermission 4-Rule Resolution Engine (FR-032, FR-03
       expect(hasPermission(cashierCtx, "returns:create")).toBe(false);
       expect(hasPermission(cashierCtx, "refunds:read")).toBe(false);
       expect(hasPermission(cashierCtx, "tax_settings:update")).toBe(false);
+    });
+  });
+
+  describe("Feature 006: Invoices & Expenses Permissions (T020–T022)", () => {
+    const F006_PERMISSIONS = [
+      "invoices:read",
+      "invoices:create",
+      "invoices:update",
+      "invoices:issue",
+      "invoices:cancel",
+      "invoice_payments:read",
+      "invoice_payments:create",
+      "invoice_payments:reverse",
+      "expenses:read",
+      "expenses:create",
+      "expenses:update",
+      "expenses:pay",
+      "expenses:void",
+      "expense_categories:read",
+      "expense_categories:manage",
+      "financial_summaries:read",
+    ] as const;
+
+    it("registers all 16 Feature 006 permissions exactly once in SYSTEM_PERMISSIONS", () => {
+      for (const perm of F006_PERMISSIONS) {
+        const matches = SYSTEM_PERMISSIONS.filter((p) => p === perm);
+        expect(matches).toHaveLength(1);
+      }
+    });
+
+    it("grants Owner and Admin all 16 Feature 006 permissions", () => {
+      const ownerCtx = createMockContext("owner");
+      const adminCtx = createMockContext("admin");
+      for (const perm of F006_PERMISSIONS) {
+        expect(hasPermission(ownerCtx, perm)).toBe(true);
+        expect(hasPermission(adminCtx, perm)).toBe(true);
+      }
+    });
+
+    it("grants Manager exactly 12 Feature 006 permissions and denies high-privilege keys", () => {
+      const managerCtx = createMockContext("manager");
+
+      const granted: readonly PermissionKey[] = [
+        "invoices:read",
+        "invoices:create",
+        "invoices:update",
+        "invoices:issue",
+        "invoices:cancel",
+        "invoice_payments:read",
+        "invoice_payments:create",
+        "expenses:read",
+        "expenses:create",
+        "expenses:update",
+        "expenses:pay",
+        "expense_categories:read",
+      ];
+
+      const denied: readonly PermissionKey[] = [
+        "invoice_payments:reverse",
+        "expenses:void",
+        "expense_categories:manage",
+        "financial_summaries:read",
+      ];
+
+      for (const perm of granted) {
+        expect(hasPermission(managerCtx, perm)).toBe(true);
+      }
+      for (const perm of denied) {
+        expect(hasPermission(managerCtx, perm)).toBe(false);
+      }
+    });
+
+    it("strictly denies Cashier all 16 Feature 006 permissions", () => {
+      const cashierCtx = createMockContext("cashier");
+      for (const perm of F006_PERMISSIONS) {
+        expect(hasPermission(cashierCtx, perm)).toBe(false);
+      }
     });
   });
 });

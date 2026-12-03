@@ -584,6 +584,273 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },
+                "expense_attachments": {
+                  Row: {
+                    "created_at": string,"expense_id": string,"file_name": string,"file_size": number,"id": string,"mime_type": string,"organization_id": string,"storage_path": string,"uploaded_by": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"expense_id": string,"file_name": string,"file_size": number,"id"?: string,"mime_type": string,"organization_id": string,"storage_path": string,"uploaded_by": string
+                  }
+                  Update: {
+                    "created_at"?: string,"expense_id"?: string,"file_name"?: string,"file_size"?: number,"id"?: string,"mime_type"?: string,"organization_id"?: string,"storage_path"?: string,"uploaded_by"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "expense_attachments_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "expense_attachments_uploaded_by_fkey"
+      columns: ["uploaded_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "fk_expense_attachments_org_expense"
+      columns: ["organization_id","expense_id"]
+isOneToOne: false
+      referencedRelation: "expenses"
+      referencedColumns: ["organization_id","id"]
+    }
+                  ]
+                },
+                "expense_categories": {
+                  Row: {
+                    "created_at": string,"created_by": string,"description": string | null,"id": string,"is_system_default": boolean,"name": string,"organization_id": string,"status": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"description"?: string | null,"id"?: string,"is_system_default"?: boolean,"name": string,"organization_id": string,"status"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"description"?: string | null,"id"?: string,"is_system_default"?: boolean,"name"?: string,"organization_id"?: string,"status"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "expense_categories_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "expense_categories_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },
+                "expenses": {
+                  Row: {
+                    "category_id": string,"correct_idempotency_hash": string | null,"correct_idempotency_key": string | null,"corrected_by_expense_id": string | null,"correction_reason": string | null,"created_at": string,"created_by": string,"currency": string,"description": string | null,"expense_date": string,"expense_number": string,"id": string,"idempotency_hash": string,"idempotency_key": string,"lifecycle_status": string,"net_amount": number,"organization_id": string,"paid_at": string | null,"paid_by": string | null,"pay_idempotency_hash": string | null,"pay_idempotency_key": string | null,"payee_name": string | null,"payment_date": string | null,"payment_method": string | null,"payment_status": string,"reference_no": string | null,"supersedes_expense_id": string | null,"tax_amount": number,"title": string,"total_amount": number,"updated_at": string,"updated_by": string | null,"void_idempotency_hash": string | null,"void_idempotency_key": string | null,"void_reason": string | null,"voided_at": string | null,"voided_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "category_id": string,"correct_idempotency_hash"?: string | null,"correct_idempotency_key"?: string | null,"corrected_by_expense_id"?: string | null,"correction_reason"?: string | null,"created_at"?: string,"created_by": string,"currency": string,"description"?: string | null,"expense_date": string,"expense_number": string,"id"?: string,"idempotency_hash": string,"idempotency_key": string,"lifecycle_status"?: string,"net_amount": number,"organization_id": string,"paid_at"?: string | null,"paid_by"?: string | null,"pay_idempotency_hash"?: string | null,"pay_idempotency_key"?: string | null,"payee_name"?: string | null,"payment_date"?: string | null,"payment_method"?: string | null,"payment_status": string,"reference_no"?: string | null,"supersedes_expense_id"?: string | null,"tax_amount"?: number,"title": string,"total_amount": number,"updated_at"?: string,"updated_by"?: string | null,"void_idempotency_hash"?: string | null,"void_idempotency_key"?: string | null,"void_reason"?: string | null,"voided_at"?: string | null,"voided_by"?: string | null
+                  }
+                  Update: {
+                    "category_id"?: string,"correct_idempotency_hash"?: string | null,"correct_idempotency_key"?: string | null,"corrected_by_expense_id"?: string | null,"correction_reason"?: string | null,"created_at"?: string,"created_by"?: string,"currency"?: string,"description"?: string | null,"expense_date"?: string,"expense_number"?: string,"id"?: string,"idempotency_hash"?: string,"idempotency_key"?: string,"lifecycle_status"?: string,"net_amount"?: number,"organization_id"?: string,"paid_at"?: string | null,"paid_by"?: string | null,"pay_idempotency_hash"?: string | null,"pay_idempotency_key"?: string | null,"payee_name"?: string | null,"payment_date"?: string | null,"payment_method"?: string | null,"payment_status"?: string,"reference_no"?: string | null,"supersedes_expense_id"?: string | null,"tax_amount"?: number,"title"?: string,"total_amount"?: number,"updated_at"?: string,"updated_by"?: string | null,"void_idempotency_hash"?: string | null,"void_idempotency_key"?: string | null,"void_reason"?: string | null,"voided_at"?: string | null,"voided_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "expenses_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "expenses_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "expenses_paid_by_fkey"
+      columns: ["paid_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "expenses_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "expenses_voided_by_fkey"
+      columns: ["voided_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "fk_expenses_org_category"
+      columns: ["organization_id","category_id"]
+isOneToOne: false
+      referencedRelation: "expense_categories"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "fk_expenses_org_corrected_by"
+      columns: ["organization_id","corrected_by_expense_id"]
+isOneToOne: false
+      referencedRelation: "expenses"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "fk_expenses_org_supersedes"
+      columns: ["organization_id","supersedes_expense_id"]
+isOneToOne: false
+      referencedRelation: "expenses"
+      referencedColumns: ["organization_id","id"]
+    }
+                  ]
+                },
+                "financial_sequences": {
+                  Row: {
+                    "created_at": string,"date_key": string,"last_number": number,"organization_id": string,"sequence_type": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"date_key": string,"last_number"?: number,"organization_id": string,"sequence_type": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"date_key"?: string,"last_number"?: number,"organization_id"?: string,"sequence_type"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "financial_sequences_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },
+                "invoice_items": {
+                  Row: {
+                    "allocated_invoice_disc": number,"allocated_tax_amount": number,"created_at": string,"description": string,"id": string,"invoice_id": string,"is_taxable": boolean,"line_discount_amount": number,"organization_id": string,"product_id": string | null,"quantity": number,"sku_snapshot": string | null,"sort_order": number,"taxable_amount": number,"total_price": number,"unit_of_measure_snapshot": string | null,"unit_price": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "allocated_invoice_disc"?: number,"allocated_tax_amount"?: number,"created_at"?: string,"description": string,"id"?: string,"invoice_id": string,"is_taxable"?: boolean,"line_discount_amount"?: number,"organization_id": string,"product_id"?: string | null,"quantity": number,"sku_snapshot"?: string | null,"sort_order": number,"taxable_amount"?: number,"total_price": number,"unit_of_measure_snapshot"?: string | null,"unit_price": number
+                  }
+                  Update: {
+                    "allocated_invoice_disc"?: number,"allocated_tax_amount"?: number,"created_at"?: string,"description"?: string,"id"?: string,"invoice_id"?: string,"is_taxable"?: boolean,"line_discount_amount"?: number,"organization_id"?: string,"product_id"?: string | null,"quantity"?: number,"sku_snapshot"?: string | null,"sort_order"?: number,"taxable_amount"?: number,"total_price"?: number,"unit_of_measure_snapshot"?: string | null,"unit_price"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "fk_invoice_items_org_invoice"
+      columns: ["organization_id","invoice_id"]
+isOneToOne: false
+      referencedRelation: "invoices"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "fk_invoice_items_org_product"
+      columns: ["organization_id","product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "invoice_items_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },
+                "invoice_payments": {
+                  Row: {
+                    "amount": number,"balance_after_payment": number,"created_at": string,"created_by": string,"id": string,"idempotency_hash": string,"idempotency_key": string,"invoice_id": string,"notes": string | null,"organization_id": string,"payment_date": string,"payment_method": string,"payment_number": string,"reference_no": string | null,"reversal_idempotency_hash": string | null,"reversal_idempotency_key": string | null,"reversal_reason": string | null,"reversed_at": string | null,"reversed_by": string | null,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount": number,"balance_after_payment": number,"created_at"?: string,"created_by": string,"id"?: string,"idempotency_hash": string,"idempotency_key": string,"invoice_id": string,"notes"?: string | null,"organization_id": string,"payment_date": string,"payment_method": string,"payment_number": string,"reference_no"?: string | null,"reversal_idempotency_hash"?: string | null,"reversal_idempotency_key"?: string | null,"reversal_reason"?: string | null,"reversed_at"?: string | null,"reversed_by"?: string | null,"status"?: string
+                  }
+                  Update: {
+                    "amount"?: number,"balance_after_payment"?: number,"created_at"?: string,"created_by"?: string,"id"?: string,"idempotency_hash"?: string,"idempotency_key"?: string,"invoice_id"?: string,"notes"?: string | null,"organization_id"?: string,"payment_date"?: string,"payment_method"?: string,"payment_number"?: string,"reference_no"?: string | null,"reversal_idempotency_hash"?: string | null,"reversal_idempotency_key"?: string | null,"reversal_reason"?: string | null,"reversed_at"?: string | null,"reversed_by"?: string | null,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "fk_invoice_payments_org_invoice"
+      columns: ["organization_id","invoice_id"]
+isOneToOne: false
+      referencedRelation: "invoices"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "invoice_payments_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invoice_payments_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invoice_payments_reversed_by_fkey"
+      columns: ["reversed_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },
+                "invoices": {
+                  Row: {
+                    "cancel_idempotency_hash": string | null,"cancel_idempotency_key": string | null,"cancellation_reason": string | null,"cancelled_at": string | null,"cancelled_by": string | null,"created_at": string,"created_by": string,"currency": string,"customer_email_snapshot": string | null,"customer_id": string,"customer_name_snapshot": string,"customer_phone_snapshot": string | null,"draft_idempotency_hash": string,"draft_idempotency_key": string,"due_date": string,"id": string,"invoice_discount_amount": number,"invoice_number": string | null,"is_tax_exempt": boolean,"is_tax_inclusive": boolean,"issue_date": string,"issue_idempotency_hash": string | null,"issue_idempotency_key": string | null,"issued_at": string | null,"issued_by": string | null,"notes": string | null,"organization_id": string,"outstanding_balance": number,"paid_amount": number,"paid_at": string | null,"payment_instructions": string | null,"status": string,"subtotal": number,"tax_amount": number,"tax_name": string,"tax_rate": number,"taxable_amount": number,"total_amount": number,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cancel_idempotency_hash"?: string | null,"cancel_idempotency_key"?: string | null,"cancellation_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"created_at"?: string,"created_by": string,"currency": string,"customer_email_snapshot"?: string | null,"customer_id": string,"customer_name_snapshot": string,"customer_phone_snapshot"?: string | null,"draft_idempotency_hash": string,"draft_idempotency_key": string,"due_date": string,"id"?: string,"invoice_discount_amount"?: number,"invoice_number"?: string | null,"is_tax_exempt"?: boolean,"is_tax_inclusive"?: boolean,"issue_date": string,"issue_idempotency_hash"?: string | null,"issue_idempotency_key"?: string | null,"issued_at"?: string | null,"issued_by"?: string | null,"notes"?: string | null,"organization_id": string,"outstanding_balance"?: number,"paid_amount"?: number,"paid_at"?: string | null,"payment_instructions"?: string | null,"status"?: string,"subtotal"?: number,"tax_amount"?: number,"tax_name"?: string,"tax_rate"?: number,"taxable_amount"?: number,"total_amount"?: number,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "cancel_idempotency_hash"?: string | null,"cancel_idempotency_key"?: string | null,"cancellation_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"created_at"?: string,"created_by"?: string,"currency"?: string,"customer_email_snapshot"?: string | null,"customer_id"?: string,"customer_name_snapshot"?: string,"customer_phone_snapshot"?: string | null,"draft_idempotency_hash"?: string,"draft_idempotency_key"?: string,"due_date"?: string,"id"?: string,"invoice_discount_amount"?: number,"invoice_number"?: string | null,"is_tax_exempt"?: boolean,"is_tax_inclusive"?: boolean,"issue_date"?: string,"issue_idempotency_hash"?: string | null,"issue_idempotency_key"?: string | null,"issued_at"?: string | null,"issued_by"?: string | null,"notes"?: string | null,"organization_id"?: string,"outstanding_balance"?: number,"paid_amount"?: number,"paid_at"?: string | null,"payment_instructions"?: string | null,"status"?: string,"subtotal"?: number,"tax_amount"?: number,"tax_name"?: string,"tax_rate"?: number,"taxable_amount"?: number,"total_amount"?: number,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "fk_invoices_org_customer"
+      columns: ["organization_id","customer_id"]
+isOneToOne: false
+      referencedRelation: "customers"
+      referencedColumns: ["organization_id","id"]
+    },{
+      foreignKeyName: "invoices_cancelled_by_fkey"
+      columns: ["cancelled_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invoices_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invoices_issued_by_fkey"
+      columns: ["issued_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invoices_organization_id_fkey"
+      columns: ["organization_id"]
+isOneToOne: false
+      referencedRelation: "organizations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invoices_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Views: {
@@ -735,6 +1002,67 @@ isOneToOne: false
                            },
 "verify_recovery_grant":
 { Args: { "p_nonce_hash": string,"p_user_id"?: string }; Returns: boolean
+                           },
+            // Feature 006: Invoices & Expenses P0 RPCs (20)
+"archive_expense_category":
+{ Args: { "p_category_id": string,"p_org_id": string }; Returns: Json
+                           },
+"cancel_invoice":
+{ Args: { "p_idempotency_key": string,"p_invoice_id": string,"p_org_id": string,"p_reason": string }; Returns: Json
+                           },
+"correct_paid_expense":
+{ Args: { "p_category_id": string,"p_description": string | null,"p_expense_date": string,"p_expense_id": string,"p_idempotency_key": string,"p_net_amount": number,"p_org_id": string,"p_payee_name": string | null,"p_payment_date": string,"p_payment_method": string,"p_reason": string,"p_reference_no": string | null,"p_tax_amount": number,"p_title": string }; Returns: Json
+                           },
+"create_expense":
+{ Args: { "p_category_id": string,"p_description": string | null,"p_expense_date": string,"p_idempotency_key": string,"p_net_amount": number,"p_org_id": string,"p_payee_name": string | null,"p_payment_date": string | null,"p_payment_method": string | null,"p_payment_status": string,"p_reference_no": string | null,"p_tax_amount": number,"p_title": string }; Returns: Json
+                           },
+"create_expense_category":
+{ Args: { "p_description"?: string | null,"p_name": string,"p_org_id": string }; Returns: Json
+                           },
+"create_invoice":
+{ Args: { "p_customer_id": string,"p_due_date": string,"p_idempotency_key": string,"p_invoice_discount_amount": number,"p_is_tax_exempt": boolean,"p_issue_date": string,"p_items": Json,"p_notes": string | null,"p_org_id": string,"p_payment_instructions": string | null }; Returns: Json
+                           },
+"delete_draft_invoice":
+{ Args: { "p_invoice_id": string,"p_org_id": string }; Returns: Json
+                           },
+"delete_expense_attachment":
+{ Args: { "p_attachment_id": string,"p_org_id": string }; Returns: Json
+                           },
+"get_invoice_detail":
+{ Args: { "p_invoice_id": string,"p_org_id": string }; Returns: Json
+                           },
+"get_invoices_expenses_summary":
+{ Args: { "p_from_date": string,"p_org_id": string,"p_to_date": string }; Returns: Json
+                           },
+"issue_invoice":
+{ Args: { "p_idempotency_key": string,"p_invoice_id": string,"p_org_id": string }; Returns: Json
+                           },
+"mark_expense_paid":
+{ Args: { "p_expense_id": string,"p_idempotency_key": string,"p_org_id": string,"p_payment_date": string,"p_payment_method": string,"p_reference_no": string | null }; Returns: Json
+                           },
+"record_invoice_payment":
+{ Args: { "p_amount": number,"p_idempotency_key": string,"p_invoice_id": string,"p_notes": string | null,"p_org_id": string,"p_payment_date": string,"p_payment_method": string,"p_reference_no": string | null }; Returns: Json
+                           },
+"register_expense_attachment":
+{ Args: { "p_expense_id": string,"p_file_name": string,"p_file_size": number,"p_mime_type": string,"p_org_id": string,"p_storage_path": string }; Returns: Json
+                           },
+"reverse_invoice_payment":
+{ Args: { "p_idempotency_key": string,"p_org_id": string,"p_payment_id": string,"p_reason": string }; Returns: Json
+                           },
+"seed_default_expense_categories":
+{ Args: { "p_org_id": string }; Returns: Json
+                           },
+"update_expense":
+{ Args: { "p_category_id": string,"p_description": string | null,"p_expense_date": string,"p_expense_id": string,"p_net_amount": number,"p_org_id": string,"p_payee_name": string | null,"p_tax_amount": number,"p_title": string }; Returns: Json
+                           },
+"update_expense_category":
+{ Args: { "p_category_id": string,"p_description"?: string | null,"p_name": string,"p_org_id": string }; Returns: Json
+                           },
+"update_invoice":
+{ Args: { "p_customer_id": string,"p_due_date": string,"p_invoice_discount_amount": number,"p_invoice_id": string,"p_is_tax_exempt": boolean,"p_issue_date": string,"p_items": Json,"p_notes": string | null,"p_org_id": string,"p_payment_instructions": string | null }; Returns: Json
+                           },
+"void_expense":
+{ Args: { "p_expense_id": string,"p_idempotency_key": string,"p_org_id": string,"p_reason": string }; Returns: Json
                            }
           }
           Enums: {
