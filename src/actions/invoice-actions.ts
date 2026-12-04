@@ -17,6 +17,7 @@ import {
   invoiceListQuerySchema,
   issueInvoiceSchema,
   validateCreateInvoiceWithOrganization,
+  validateRecordInvoicePaymentWithOrganization,
   validateUpdateInvoiceWithOrganization,
   type CreateInvoiceInput,
 } from "@/lib/validations/invoices";
@@ -35,6 +36,7 @@ import type {
   InvoiceStatus,
   IssueInvoiceResult,
   PaginatedInvoicesList,
+  RecordInvoicePaymentResult,
   UpdateInvoiceResult,
 } from "@/types/invoices";
 import type { Json } from "@/types/database";
@@ -463,9 +465,12 @@ export async function getInvoiceDetailAction(
       return failResult("INVOICE_NOT_FOUND", "Invoice was not found in this organization.");
     }
 
+    const detail = mapInvoiceDetailResponse(data as unknown as RawGetInvoiceDetailRpc);
+    const canViewPayments = hasPermission(auth.context, "invoice_payments:read");
+
     return {
       success: true,
-      data: mapInvoiceDetailResponse(data as unknown as RawGetInvoiceDetailRpc),
+      data: canViewPayments ? detail : { ...detail, payments: [] },
     };
   } catch (err: unknown) {
     return { success: false, error: mapActionError(err) };
@@ -858,6 +863,82 @@ export async function issueInvoiceAction(
         totalAmount: toNumeric(rpc.total_amount as string | number),
         outstandingBalance: toNumeric(rpc.outstanding_balance as string | number),
         issuedAt: String(rpc.issued_at),
+      },
+    };
+  } catch (err: unknown) {
+    return { success: false, error: mapActionError(err) };
+  }
+}
+
+// ============================================================================
+// 8. Record Invoice Payment (T041, FR-016..FR-021)
+// ============================================================================
+export async function recordInvoicePaymentAction(
+  slug: string,
+  rawInput: unknown
+): Promise<ActionResult<RecordInvoicePaymentResult>> {
+  try {
+    const auth = await authorizeInvoiceAction(
+      slug,
+      ["invoice_payments:create"],
+      "Insufficient permissions to record invoice payments."
+    );
+    if (!auth.ok) return auth.failure;
+
+    const trustedOrg = extractTrustedOrganizationFromTenantContext(auth.context);
+    const parsed = validateRecordInvoicePaymentWithOrganization(rawInput, trustedOrg);
+    if (!parsed.success) {
+      const flattened = parsed.error.flatten();
+      return failResult(
+        "VALIDATION_ERROR",
+        flattened.formErrors[0] ||
+          Object.values(flattened.fieldErrors)[0]?.[0] ||
+          "Invalid invoice payment payload.",
+        flattened.fieldErrors
+      );
+    }
+
+    const input = parsed.data;
+    const cleanRef =
+      input.referenceNo && input.referenceNo.trim().length > 0
+        ? input.referenceNo.trim()
+        : null;
+    const cleanNotes =
+      input.notes && input.notes.trim().length > 0 ? input.notes.trim() : null;
+
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("record_invoice_payment", {
+      p_org_id: trustedOrg.id,
+      p_invoice_id: input.invoiceId,
+      p_payment_method: input.paymentMethod,
+      p_amount: input.amount,
+      p_payment_date: input.paymentDate,
+      p_reference_no: cleanRef,
+      p_notes: cleanNotes,
+      p_idempotency_key: input.idempotencyKey,
+    });
+
+    if (error) {
+      return { success: false, error: mapInvoiceExpenseError(error) };
+    }
+
+    const rpc = data as Record<string, unknown> | null;
+    if (!rpc || rpc.success !== true) {
+      return failResult("INTERNAL_ERROR", "Failed to record invoice payment.");
+    }
+
+    revalidateInvoiceRoutes(slug, input.invoiceId);
+
+    return {
+      success: true,
+      data: {
+        success: true,
+        isReplay: Boolean(rpc.is_replay),
+        paymentId: String(rpc.payment_id),
+        paymentNumber: String(rpc.payment_number),
+        balanceAfterPayment: toNumeric(rpc.balance_after_payment as string | number),
+        invoiceStatus: String(rpc.invoice_status) as InvoiceStatus,
+        outstandingBalance: toNumeric(rpc.outstanding_balance as string | number),
       },
     };
   } catch (err: unknown) {

@@ -18,6 +18,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/actions/invoice-actions", () => ({
   deleteDraftInvoiceAction: vi.fn(),
   issueInvoiceAction: vi.fn(),
+  recordInvoicePaymentAction: vi.fn(),
 }));
 
 describe("InvoiceDetailView Component Unit Tests (T037, US1)", () => {
@@ -217,5 +218,205 @@ describe("InvoiceDetailView Component Unit Tests (T037, US1)", () => {
     expect(screen.queryByRole("button", { name: /Cancel Invoice/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /Duplicate/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /Print/i })).toBeNull();
+  });
+
+  it("shows Record Payment on issued/partially_paid when canRecordPayment=true, submits payment via modal, and renders immutable payment history", async () => {
+    vi.mocked(invoiceActions.recordInvoicePaymentAction).mockResolvedValueOnce({
+      success: true,
+      data: {
+        success: true,
+        isReplay: false,
+        paymentId: "pay-2",
+        paymentNumber: "IPAY-20261204-0002",
+        balanceAfterPayment: 0,
+        invoiceStatus: "paid",
+        outstandingBalance: 0,
+      },
+    });
+
+    const partialDetail: InvoiceDetail = {
+      ...draftDetail,
+      invoice: {
+        ...draftDetail.invoice,
+        invoiceNumber: "INV-20261204-0001",
+        status: "partially_paid",
+        totalAmount: 200,
+        paidAmount: 75,
+        outstandingBalance: 125,
+        issuedAt: "2026-12-04T09:00:00Z",
+      },
+      payments: [
+        {
+          id: "pay-1",
+          paymentNumber: "IPAY-20261204-0001",
+          paymentMethod: "bank_transfer",
+          amount: 75,
+          balanceAfterPayment: 125,
+          paymentDate: "2026-12-04",
+          referenceNo: "WT-75",
+          notes: null,
+          status: "recorded",
+          reversedAt: null,
+          reversedBy: null,
+          reversalReason: null,
+          createdBy: "user-1",
+          createdAt: "2026-12-04T09:10:00Z",
+        },
+        {
+          id: "pay-2",
+          paymentNumber: "IPAY-20261204-0002",
+          paymentMethod: "cash",
+          amount: 125,
+          balanceAfterPayment: 0,
+          paymentDate: "2026-12-04",
+          referenceNo: null,
+          notes: "Settled",
+          status: "recorded",
+          reversedAt: null,
+          reversedBy: null,
+          reversalReason: null,
+          createdBy: "user-1",
+          createdAt: "2026-12-04T09:20:00Z",
+        },
+      ],
+    };
+
+    render(
+      <InvoiceDetailView
+        slug="acme"
+        detail={partialDetail}
+        auditEvents={[]}
+        canUpdate={false}
+        canIssue={false}
+        canViewCustomer={true}
+        canViewPayments={true}
+        canRecordPayment={true}
+        defaultPaymentDate="2026-12-04"
+      />
+    );
+
+    // Historical balanceAfterPayment remains $125.00 on pay-1 and $0.00 on pay-2
+    expect(screen.getAllByText("IPAY-20261204-0001").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("IPAY-20261204-0002").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("WT-75").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("$75.00").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("$125.00").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("$0.00").length).toBeGreaterThan(0);
+
+    // Open modal & record payment
+    fireEvent.click(screen.getByRole("button", { name: /Record Payment/i }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText(/Payment Method/i), {
+      target: { value: "cash" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Record Payment$/i }));
+
+    await waitFor(() => {
+      expect(invoiceActions.recordInvoicePaymentAction).toHaveBeenCalled();
+      expect(
+        screen.getByText(/Payment IPAY-20261204-0002 recorded successfully/i)
+      ).toBeDefined();
+      expect(mockRefresh).toHaveBeenCalled();
+    });
+  });
+
+  it("hides Record Payment on paid/cancelled invoices and renders empty, loading, error, and permission-restricted payment history states cleanly", () => {
+    const paidDetail: InvoiceDetail = {
+      ...draftDetail,
+      invoice: {
+        ...draftDetail.invoice,
+        invoiceNumber: "INV-20261204-0002",
+        status: "paid",
+        totalAmount: 200,
+        paidAmount: 200,
+        outstandingBalance: 0,
+      },
+      payments: [],
+    };
+
+    const { rerender } = render(
+      <InvoiceDetailView
+        slug="acme"
+        detail={paidDetail}
+        auditEvents={[]}
+        canUpdate={true}
+        canIssue={true}
+        canViewCustomer={false}
+        canViewPayments={true}
+        canRecordPayment={true}
+      />
+    );
+    expect(screen.queryByRole("button", { name: /Record Payment/i })).toBeNull();
+    expect(screen.getByText(/No payments have been recorded for this invoice yet/i)).toBeDefined();
+
+    rerender(
+      <InvoiceDetailView
+        slug="acme"
+        detail={{
+          ...paidDetail,
+          invoice: { ...paidDetail.invoice, status: "cancelled" },
+        }}
+        auditEvents={[]}
+        canUpdate={false}
+        canIssue={false}
+        canViewCustomer={false}
+        canViewPayments={true}
+        canRecordPayment={true}
+        paymentsLoading={true}
+      />
+    );
+    expect(screen.queryByRole("button", { name: /Record Payment/i })).toBeNull();
+    expect(screen.getByText(/Loading payment records/i)).toBeDefined();
+
+    rerender(
+      <InvoiceDetailView
+        slug="acme"
+        detail={paidDetail}
+        auditEvents={[]}
+        canUpdate={false}
+        canIssue={false}
+        canViewCustomer={false}
+        canViewPayments={true}
+        canRecordPayment={false}
+        paymentsError="Payment query timeout"
+      />
+    );
+    expect(screen.getByRole("alert").textContent).toContain("Payment query timeout");
+
+    // Unauthorized: cannot see payments even if passed
+    rerender(
+      <InvoiceDetailView
+        slug="acme"
+        detail={{
+          ...paidDetail,
+          payments: [
+            {
+              id: "secret-pay",
+              paymentNumber: "IPAY-SECRET-9999",
+              paymentMethod: "cash",
+              amount: 200,
+              balanceAfterPayment: 0,
+              paymentDate: "2026-12-04",
+              referenceNo: null,
+              notes: null,
+              status: "recorded",
+              reversedAt: null,
+              reversedBy: null,
+              reversalReason: null,
+              createdBy: "u1",
+              createdAt: "2026-12-04T09:00:00Z",
+            },
+          ],
+        }}
+        auditEvents={[]}
+        canUpdate={false}
+        canIssue={false}
+        canViewCustomer={false}
+        canViewPayments={false}
+        canRecordPayment={false}
+      />
+    );
+    expect(screen.queryByText("IPAY-SECRET-9999")).toBeNull();
+    expect(screen.getByText(/invoice_payments:read/i)).toBeDefined();
   });
 });

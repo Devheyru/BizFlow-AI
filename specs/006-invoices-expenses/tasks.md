@@ -109,9 +109,9 @@
 
 **Independent Test**: Issue a \$200 invoice, record \$75 `bank_transfer` (`balance_after_payment = 125.0000`, `status = 'partially_paid'`), verify \$150 attempt fails (`P0075`), and record \$125 `cash` (`balance_after_payment = 0.0000`, `status = 'paid'`).
 
-- [ ] T041 [US2] Implement `recordInvoicePaymentAction` in `src/actions/invoice-actions.ts` per `contracts/server-actions.md` §3 (depends strictly on P0 `T012` and `T033`; shared-file edit order is `T033 → T041 → T044` for P0-only, or `T033 → T039 → T041 → T044` if optional P1 `T039` is selected, without making `T041` depend on `T039`)
-- [ ] T042 [US2] Build Record Payment modal (method selector, mandatory non-cash reference validation, idempotent key guard, overpayment feedback) in `src/components/invoices/invoice-payment-modal.tsx`
-- [ ] T043 [US2] Wire `invoice-payment-modal.tsx` and payment history table (`IPAY-...`, amount, `balance_after_payment`) into `src/components/invoices/invoice-detail-view.tsx` (depends strictly on P0 `T037`, `T041`, and `T042`; serialize edits if optional `T040` is also selected)
+- [x] T041 [US2] Implement `recordInvoicePaymentAction` in `src/actions/invoice-actions.ts` per `contracts/server-actions.md` §3 (depends strictly on P0 `T012` and `T033`; shared-file edit order is `T033 → T041 → T044` for P0-only, or `T033 → T039 → T041 → T044` if optional P1 `T039` is selected, without making `T041` depend on `T039`)
+- [x] T042 [US2] Build Record Payment modal (method selector, mandatory non-cash reference validation, idempotent key guard, overpayment feedback) in `src/components/invoices/invoice-payment-modal.tsx`
+- [x] T043 [US2] Wire `invoice-payment-modal.tsx` and payment history table (`IPAY-...`, amount, `balance_after_payment`) into `src/components/invoices/invoice-detail-view.tsx` (depends strictly on P0 `T037`, `T041`, and `T042`; serialize edits if optional `T040` is also selected)
 
 **Checkpoint**: User Story 2 partial/full invoice payment collection works and reconciles exact outstanding balances.
 
