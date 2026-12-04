@@ -87,12 +87,12 @@
 
 ### P0 Core Implementation for User Story 1
 
-- [ ] T033 [US1] Implement P0 invoice actions (`getInvoicesAction`, `getInvoiceDetailAction`, `getCustomerInvoicesAction`, `createInvoiceAction`, `updateInvoiceAction`, `deleteDraftInvoiceAction`, `issueInvoiceAction`) in `src/actions/invoice-actions.ts`
-- [ ] T034 [P] [US1] Build Invoices workspace list UI (`invoices-list-view.tsx`) and route (`page.tsx`) with search, status filters, pagination, and loading/empty/error states in `src/components/invoices/invoices-list-view.tsx` and `src/app/[slug]/invoices/page.tsx`
-- [ ] T035 [P] [US1] Build Draft invoice builder/editor component (reusing `CustomerPicker`, non-mutating active product prefill, line discount/`is_taxable`, invoice discount/`is_tax_exempt`, live parity preview, idempotent draft key) in `src/components/invoices/invoice-form.tsx`
-- [ ] T036 [US1] Create `/invoices/new` and `/invoices/[invoiceId]/edit` routes wiring `invoice-form.tsx` in `src/app/[slug]/invoices/new/page.tsx` and `src/app/[slug]/invoices/[invoiceId]/edit/page.tsx` (depends on `T035`)
-- [ ] T037 [P] [US1] Build Invoice detail page and core P0 header/line-item/audit view (Edit Draft, Delete Draft, Issue actions) in `src/components/invoices/invoice-detail-view.tsx` and `src/app/[slug]/invoices/[invoiceId]/page.tsx` (depends on `T033`)
-- [ ] T038 [P] [US1] Extend Customer Detail page and component with conditional Customer Invoices tab (`customers:read` + `invoices:read`, excluding `draft`/`cancelled` from billed totals) in `src/app/[slug]/customers/[customerId]/page.tsx` and `src/components/customers/customer-detail-view.tsx` (depends on `T033`)
+- [x] T033 [US1] Implement P0 invoice actions (`getInvoicesAction`, `getInvoiceDetailAction`, `getCustomerInvoicesAction`, `createInvoiceAction`, `updateInvoiceAction`, `deleteDraftInvoiceAction`, `issueInvoiceAction`) in `src/actions/invoice-actions.ts`
+- [x] T034 [P] [US1] Build Invoices workspace list UI (`invoices-list-view.tsx`) and route (`page.tsx`) with search, status filters, pagination, and loading/empty/error states in `src/components/invoices/invoices-list-view.tsx` and `src/app/[slug]/invoices/page.tsx`
+- [x] T035 [P] [US1] Build Draft invoice builder/editor component (reusing `CustomerPicker`, non-mutating active product prefill, line discount/`is_taxable`, invoice discount/`is_tax_exempt`, live parity preview, idempotent draft key) in `src/components/invoices/invoice-form.tsx`
+- [x] T036 [US1] Create `/invoices/new` and `/invoices/[invoiceId]/edit` routes wiring `invoice-form.tsx` in `src/app/[slug]/invoices/new/page.tsx` and `src/app/[slug]/invoices/[invoiceId]/edit/page.tsx` (depends on `T035`)
+- [x] T037 [P] [US1] Build Invoice detail page and core P0 header/line-item/audit view (Edit Draft, Delete Draft, Issue actions) in `src/components/invoices/invoice-detail-view.tsx` and `src/app/[slug]/invoices/[invoiceId]/page.tsx` (depends on `T033`)
+- [x] T038 [P] [US1] Extend Customer Detail page and component with conditional Customer Invoices tab (`customers:read` + `invoices:read`, excluding `draft`/`cancelled` from billed totals) in `src/app/[slug]/customers/[customerId]/page.tsx` and `src/components/customers/customer-detail-view.tsx` (depends on `T033`)
 
 ### Optional P1 Implementation for User Story 1 (`FR-014 — Duplicate as Draft`)
 

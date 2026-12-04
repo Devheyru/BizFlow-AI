@@ -17,12 +17,21 @@ import {
   User,
   FileText,
   Lock,
+  Receipt,
+  Plus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CustomerForm } from "@/components/customers/customer-form";
 import { archiveCustomerAction } from "@/actions/customer-actions";
+import { formatCurrency } from "@/lib/inventory/formatters";
+import {
+  formatCalendarDate,
+  getInvoiceStatusBadge,
+  OVERDUE_BADGE_CLASS,
+} from "@/lib/invoices/formatters";
 import type { CustomerDetail } from "@/types/customers";
 import type { CustomerPurchaseHistoryItem } from "@/actions/customer-actions";
+import type { CustomerInvoicesResult } from "@/types/invoices";
 
 export interface CustomerDetailViewProps {
   slug: string;
@@ -31,6 +40,11 @@ export interface CustomerDetailViewProps {
   canUpdate: boolean;
   canArchive: boolean;
   canViewSales: boolean;
+  canViewInvoices?: boolean;
+  canCreateInvoice?: boolean;
+  customerInvoices?: CustomerInvoicesResult | null;
+  invoicesError?: string | null;
+  currency?: string;
 }
 
 export function CustomerDetailView({
@@ -40,11 +54,16 @@ export function CustomerDetailView({
   canUpdate,
   canArchive,
   canViewSales,
+  canViewInvoices = false,
+  canCreateInvoice = false,
+  customerInvoices = null,
+  invoicesError = null,
+  currency = "USD",
 }: CustomerDetailViewProps) {
   const router = useRouter();
   const [, startTransition] = useTransition();
 
-  const [activeTab, setActiveTab] = useState<"info" | "history">("info");
+  const [activeTab, setActiveTab] = useState<"info" | "history" | "invoices">("info");
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isArchivingOpen, setIsArchivingOpen] = useState(false);
   const [isArchiving, setIsArchiving] = useState(false);
@@ -288,6 +307,23 @@ export function CustomerDetailView({
               {purchaseHistory.length}
             </span>
           </button>
+          {canViewInvoices && (
+            <button
+              type="button"
+              onClick={() => setActiveTab("invoices")}
+              className={`py-3.5 px-4 text-sm font-medium border-b-2 transition-colors flex items-center gap-2 ${
+                activeTab === "invoices"
+                  ? "border-blue-600 text-blue-600 dark:text-blue-400 dark:border-blue-400"
+                  : "border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+              }`}
+            >
+              <Receipt className="h-4 w-4" />
+              <span>Invoices</span>
+              <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-gray-400">
+                {customerInvoices?.invoices.length ?? 0}
+              </span>
+            </button>
+          )}
         </div>
 
         {/* Tab 1: Profile Information */}
@@ -454,6 +490,170 @@ export function CustomerDetailView({
                   </tbody>
                 </table>
               </div>
+            )}
+          </div>
+        )}
+
+        {/* Tab 3: Customer Invoices (conditionally rendered when authorized for both customers:read and invoices:read) */}
+        {canViewInvoices && activeTab === "invoices" && (
+          <div className="p-6 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                  Customer Invoices
+                </h3>
+                <p className="text-xs text-gray-500 dark:text-zinc-400">
+                  Billed totals exclude draft and cancelled invoices.
+                </p>
+              </div>
+              {canCreateInvoice && (
+                <Link href={`/${slug}/invoices/new?customerId=${customer.id}`}>
+                  <Button size="sm">
+                    <Plus className="h-4 w-4 mr-1.5" />
+                    New Invoice
+                  </Button>
+                </Link>
+              )}
+            </div>
+
+            {invoicesError ? (
+              <div
+                role="alert"
+                className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300"
+              >
+                {invoicesError}
+              </div>
+            ) : !customerInvoices ? (
+              <div className="text-center py-8 text-sm text-gray-500 dark:text-zinc-400">
+                No invoice records available.
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                  <div className="rounded-lg border border-gray-200 dark:border-zinc-800 bg-gray-50/70 dark:bg-zinc-950/50 p-3.5">
+                    <p className="text-xs text-gray-500 dark:text-zinc-400">
+                      Billed Invoices
+                    </p>
+                    <p className="text-lg font-bold text-gray-900 dark:text-zinc-100 mt-1">
+                      {customerInvoices.summary.billedCount}
+                    </p>
+                    {(customerInvoices.summary.draftCount > 0 ||
+                      customerInvoices.summary.cancelledCount > 0) && (
+                      <p className="text-[11px] text-gray-500 dark:text-zinc-400 mt-0.5">
+                        {customerInvoices.summary.draftCount} draft ·{" "}
+                        {customerInvoices.summary.cancelledCount} cancelled excluded
+                      </p>
+                    )}
+                  </div>
+                  <div className="rounded-lg border border-gray-200 dark:border-zinc-800 bg-gray-50/70 dark:bg-zinc-950/50 p-3.5">
+                    <p className="text-xs text-gray-500 dark:text-zinc-400">
+                      Total Billed
+                    </p>
+                    <p className="text-lg font-bold text-gray-900 dark:text-zinc-100 tabular-nums mt-1">
+                      {formatCurrency(
+                        customerInvoices.summary.billedTotal,
+                        customerInvoices.currency || currency
+                      )}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-gray-200 dark:border-zinc-800 bg-gray-50/70 dark:bg-zinc-950/50 p-3.5">
+                    <p className="text-xs text-gray-500 dark:text-zinc-400">
+                      Total Paid
+                    </p>
+                    <p className="text-lg font-bold text-emerald-700 dark:text-emerald-400 tabular-nums mt-1">
+                      {formatCurrency(
+                        customerInvoices.summary.paidTotal,
+                        customerInvoices.currency || currency
+                      )}
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-gray-200 dark:border-zinc-800 bg-gray-50/70 dark:bg-zinc-950/50 p-3.5">
+                    <p className="text-xs text-gray-500 dark:text-zinc-400">
+                      Outstanding Balance
+                    </p>
+                    <p className="text-lg font-bold text-amber-700 dark:text-amber-400 tabular-nums mt-1">
+                      {formatCurrency(
+                        customerInvoices.summary.outstandingBalanceTotal,
+                        customerInvoices.currency || currency
+                      )}
+                    </p>
+                  </div>
+                </div>
+
+                {customerInvoices.invoices.length === 0 ? (
+                  <div className="text-center py-8 text-sm text-gray-500 dark:text-zinc-400">
+                    No invoices have been created for this customer yet.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="min-w-full divide-y divide-gray-200 dark:divide-zinc-800 text-sm">
+                      <thead>
+                        <tr className="text-left text-xs font-medium text-gray-500 dark:text-zinc-400 uppercase tracking-wider">
+                          <th className="py-3 pr-4">Invoice #</th>
+                          <th className="py-3 px-4">Issue Date</th>
+                          <th className="py-3 px-4">Due Date</th>
+                          <th className="py-3 px-4">Status</th>
+                          <th className="py-3 px-4 text-right">Total</th>
+                          <th className="py-3 px-4 text-right">Paid</th>
+                          <th className="py-3 pl-4 text-right">Balance</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100 dark:divide-zinc-800">
+                        {customerInvoices.invoices.map((inv) => {
+                          const statusMeta = getInvoiceStatusBadge(inv.status);
+                          const invCurrency = inv.currency || currency;
+                          return (
+                            <tr
+                              key={inv.id}
+                              className="hover:bg-gray-50 dark:hover:bg-zinc-800/40"
+                            >
+                              <td className="py-3 pr-4 font-mono font-medium">
+                                <Link
+                                  href={`/${slug}/invoices/${inv.id}`}
+                                  className="text-blue-600 dark:text-blue-400 hover:underline"
+                                >
+                                  {inv.invoiceNumber ?? "Draft"}
+                                </Link>
+                              </td>
+                              <td className="py-3 px-4 text-gray-600 dark:text-zinc-400 whitespace-nowrap">
+                                {formatCalendarDate(inv.issueDate)}
+                              </td>
+                              <td className="py-3 px-4 text-gray-600 dark:text-zinc-400 whitespace-nowrap">
+                                {formatCalendarDate(inv.dueDate)}
+                              </td>
+                              <td className="py-3 px-4">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span
+                                    className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ring-1 ring-inset ${statusMeta.className}`}
+                                  >
+                                    {statusMeta.label}
+                                  </span>
+                                  {inv.isOverdue && (
+                                    <span
+                                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ring-1 ring-inset ${OVERDUE_BADGE_CLASS}`}
+                                    >
+                                      Overdue
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 text-right tabular-nums font-medium text-gray-900 dark:text-zinc-100">
+                                {formatCurrency(inv.totalAmount, invCurrency)}
+                              </td>
+                              <td className="py-3 px-4 text-right tabular-nums text-gray-600 dark:text-zinc-400">
+                                {formatCurrency(inv.paidAmount, invCurrency)}
+                              </td>
+                              <td className="py-3 pl-4 text-right tabular-nums font-semibold text-gray-900 dark:text-zinc-100">
+                                {formatCurrency(inv.outstandingBalance, invCurrency)}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
             )}
           </div>
         )}
