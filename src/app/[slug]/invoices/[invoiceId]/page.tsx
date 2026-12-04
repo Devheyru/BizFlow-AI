@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getTenantContext } from "@/lib/auth/context";
 import { hasPermission } from "@/lib/auth/permissions";
 import { getInvoiceDetailAction } from "@/actions/invoice-actions";
+import { getOrgLocalDateString } from "@/lib/invoices/financial-calc";
 import {
   InvoiceDetailView,
   type InvoiceAuditEventItem,
@@ -40,6 +41,13 @@ export default async function InvoiceDetailPage({ params }: InvoiceDetailPagePro
   const canUpdate = hasPermission(context, "invoices:update");
   const canIssue = hasPermission(context, "invoices:issue");
   const canViewCustomer = hasPermission(context, "customers:read");
+  const canViewPayments = hasPermission(context, "invoice_payments:read");
+  const canRecordPayment = hasPermission(context, "invoice_payments:create");
+  const defaultPaymentDate = getOrgLocalDateString(context.organization.timezone);
+
+  const sanitizedDetail = canViewPayments
+    ? detailRes.data
+    : { ...detailRes.data, payments: [] };
 
   // Query organization_audit_events cleanly; RLS limits reads to owner/admin so
   // non-privileged roles gracefully receive an empty array.
@@ -75,11 +83,14 @@ export default async function InvoiceDetailPage({ params }: InvoiceDetailPagePro
     <div className="container mx-auto py-6 px-4 max-w-6xl">
       <InvoiceDetailView
         slug={slug}
-        detail={detailRes.data}
+        detail={sanitizedDetail}
         auditEvents={auditEvents}
         canUpdate={canUpdate}
         canIssue={canIssue}
         canViewCustomer={canViewCustomer}
+        canViewPayments={canViewPayments}
+        canRecordPayment={canRecordPayment}
+        defaultPaymentDate={defaultPaymentDate}
       />
     </div>
   );

@@ -356,4 +356,89 @@ describe("Invoice & Customer Detail RSC Page Gates (T034, T036, T037, T038)", ()
     expect(createClient).not.toHaveBeenCalled();
     expect(element.props.children.props.customerOptions).toEqual([]);
   });
+
+  it("sanitizes payments out of InvoiceDetailPage serialized props when invoice_payments:read is missing", async () => {
+    vi.mocked(permissions.hasPermission).mockImplementation(
+      (_ctx, perm) => perm === "invoices:read" || perm === "invoice_payments:create"
+    );
+    vi.mocked(invoiceActions.getInvoiceDetailAction).mockResolvedValue({
+      success: true,
+      data: {
+        invoice: {
+          id: "inv-issued",
+          organizationId: "org-1",
+          invoiceNumber: "INV-20261204-0001",
+          customerId: "cust-1",
+          customerNameSnapshot: "Alpha",
+          customerEmailSnapshot: null,
+          customerPhoneSnapshot: null,
+          issueDate: "2026-12-01",
+          dueDate: "2026-12-15",
+          status: "partially_paid",
+          isOverdue: false,
+          currency: "USD",
+          taxName: "VAT",
+          taxRate: 0,
+          isTaxInclusive: false,
+          isTaxExempt: true,
+          subtotal: 200,
+          invoiceDiscountAmount: 0,
+          taxableAmount: 0,
+          taxAmount: 0,
+          totalAmount: 200,
+          paidAmount: 75,
+          outstandingBalance: 125,
+          notes: null,
+          paymentInstructions: null,
+          issuedAt: "2026-12-01T10:00:00Z",
+          issuedBy: "user-1",
+          paidAt: null,
+          cancelledAt: null,
+          cancelledBy: null,
+          cancellationReason: null,
+          createdBy: "user-1",
+          createdAt: "2026-12-01T10:00:00Z",
+          updatedAt: "2026-12-01T10:00:00Z",
+        },
+        organization: {
+          id: "org-1",
+          name: "Acme",
+          address: null,
+          phone: null,
+          email: null,
+          taxId: null,
+          currency: "USD",
+          timezone: "UTC",
+        },
+        items: [],
+        payments: [
+          {
+            id: "pay-1",
+            paymentNumber: "IPAY-20261204-0001",
+            paymentMethod: "cash",
+            amount: 75,
+            balanceAfterPayment: 125,
+            paymentDate: "2026-12-04",
+            referenceNo: null,
+            notes: null,
+            status: "recorded",
+            reversedAt: null,
+            reversedBy: null,
+            reversalReason: null,
+            createdBy: "user-1",
+            createdAt: "2026-12-04T10:00:00Z",
+          },
+        ],
+      },
+    });
+    vi.mocked(createClient).mockRejectedValue(new Error("Audit skipped"));
+
+    const element = await InvoiceDetailPage({
+      params: Promise.resolve({ slug: "acme", invoiceId: "inv-issued" }),
+    });
+
+    expect(element.props.children.props.canViewPayments).toBe(false);
+    expect(element.props.children.props.canRecordPayment).toBe(true);
+    expect(element.props.children.props.detail.payments).toEqual([]);
+  });
 });

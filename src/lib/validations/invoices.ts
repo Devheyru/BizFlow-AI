@@ -1,7 +1,5 @@
 import { z } from "zod";
 import {
-  countSignificantDecimalPlaces,
-  getAuthoritativeCurrencyExponent,
   isStrictCalendarDate,
   validateAuthoritativeCurrency,
 } from "@/lib/invoices/financial-calc";
@@ -10,14 +8,13 @@ import type { TenantContext } from "@/types/auth";
 import {
   calendarDateSchema,
   createInvoiceSchemaForCurrency,
-  finiteAmountSchema,
-  INVOICE_PAYMENT_METHODS,
   INVOICE_SORT_FIELDS,
   INVOICE_STATUSES,
-  MAX_INVOICE_FINANCIAL_AMOUNT,
   positiveIntQueryParamSchema,
+  recordInvoicePaymentSchemaForCurrency,
   updateInvoiceSchemaForCurrency,
   type CreateInvoiceInput,
+  type RecordInvoicePaymentInput,
   type UpdateInvoiceInput,
 } from "./invoice-schemas";
 
@@ -33,7 +30,11 @@ export {
   updateInvoiceSchema,
   createInvoiceSchemaForCurrency,
   updateInvoiceSchemaForCurrency,
+  assertAmountCurrencyPrecision,
+  recordInvoicePaymentSchema,
+  recordInvoicePaymentSchemaForCurrency,
   type CreateInvoiceInput,
+  type RecordInvoicePaymentInput,
   type UpdateInvoiceInput,
 } from "./invoice-schemas";
 
@@ -178,30 +179,6 @@ export function extractTrustedOrganizationFromTenantContext(
 }
 
 /**
- * Shared helper validating that a finite monetary amount does not exceed `currencyDecimals`
- * (`trunc(amount, currencyDecimals) = amount`, matching PostgreSQL `P0016`).
- */
-export function assertAmountCurrencyPrecision(
-  amount: number,
-  currencyDecimals: number,
-  organizationCurrency: string,
-  fieldLabel: string,
-  path: Array<string | number>,
-  ctx: z.RefinementCtx
-): void {
-  if (!Number.isFinite(amount)) {
-    return;
-  }
-  if (countSignificantDecimalPlaces(amount) > currencyDecimals) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: `${fieldLabel} cannot exceed ${currencyDecimals} decimal places for ${organizationCurrency}`,
-      path,
-    });
-  }
-}
-
-/**
  * Generic trusted-organization schema validation bridge that binds currency-aware validation
  * strictly to `organization.currency` and ignores any client-supplied `currency` or `organizationId`.
  */
@@ -280,65 +257,6 @@ export const cancelInvoiceSchema = z.object({
 });
 
 export type CancelInvoiceInput = z.infer<typeof cancelInvoiceSchema>;
-
-export const recordInvoicePaymentSchema = z
-  .object({
-    invoiceId: z
-      .string({ required_error: "Invoice ID is required" })
-      .uuid({ message: "Invalid invoice ID format" }),
-    paymentMethod: z.enum(INVOICE_PAYMENT_METHODS, {
-      errorMap: () => ({ message: "Unsupported payment method" }),
-    }),
-    amount: finiteAmountSchema("Payment amount", true, MAX_INVOICE_FINANCIAL_AMOUNT),
-    paymentDate: calendarDateSchema,
-    referenceNo: z
-      .string()
-      .trim()
-      .max(120, { message: "Reference number cannot exceed 120 characters" })
-      .optional()
-      .nullable(),
-    notes: z
-      .string()
-      .trim()
-      .max(500, { message: "Payment notes cannot exceed 500 characters" })
-      .optional()
-      .nullable(),
-    idempotencyKey: z
-      .string({ required_error: "Idempotency key is required" })
-      .uuid({ message: "Idempotency key must be a valid UUID" }),
-  })
-  .superRefine((data, ctx) => {
-    if (data.paymentMethod !== "cash") {
-      if (typeof data.referenceNo !== "string" || data.referenceNo.trim().length === 0) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: "Payment reference number is required for non-cash payment methods",
-          path: ["referenceNo"],
-        });
-      }
-    }
-  });
-
-export type RecordInvoicePaymentInput = z.infer<typeof recordInvoicePaymentSchema>;
-
-/**
- * Binds invoice payment precision strictly to the trusted organization currency (`public.record_invoice_payment` `P0016`),
- * failing immediately if `organizationCurrency` is missing or unsupported.
- */
-export function recordInvoicePaymentSchemaForCurrency(organizationCurrency: string) {
-  const normalizedCurrency = validateAuthoritativeCurrency(organizationCurrency);
-  const decimals = getAuthoritativeCurrencyExponent(normalizedCurrency);
-  return recordInvoicePaymentSchema.superRefine((data, ctx) => {
-    assertAmountCurrencyPrecision(
-      data.amount,
-      decimals,
-      normalizedCurrency,
-      "Payment amount",
-      ["amount"],
-      ctx
-    );
-  });
-}
 
 /**
  * Validates invoice payment payload strictly against trusted tenant organization context (`id` + `currency`),

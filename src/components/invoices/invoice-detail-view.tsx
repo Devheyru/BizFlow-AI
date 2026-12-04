@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -8,28 +8,39 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  CreditCard,
   Edit3,
   FileText,
   History,
+  Loader2,
+  Lock,
   Send,
   ShieldCheck,
   Trash2,
   User,
   AlertCircle,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   deleteDraftInvoiceAction,
   issueInvoiceAction,
 } from "@/actions/invoice-actions";
+import { InvoicePaymentModal } from "@/components/invoices/invoice-payment-modal";
 import { formatCurrency } from "@/lib/inventory/formatters";
+import { getOrgLocalDateString } from "@/lib/invoices/financial-calc";
 import {
   formatCalendarDate,
   generateClientUuid,
   getInvoiceStatusBadge,
   OVERDUE_BADGE_CLASS,
 } from "@/lib/invoices/formatters";
-import type { InvoiceDetail } from "@/types/invoices";
+import type {
+  InvoiceDetail,
+  InvoicePaymentMethod,
+  InvoicePaymentStatus,
+  RecordInvoicePaymentResult,
+} from "@/types/invoices";
 
 export interface InvoiceAuditEventItem {
   id: string;
@@ -46,6 +57,11 @@ export interface InvoiceDetailViewProps {
   canUpdate: boolean;
   canIssue: boolean;
   canViewCustomer: boolean;
+  canViewPayments?: boolean;
+  canRecordPayment?: boolean;
+  defaultPaymentDate?: string;
+  paymentsLoading?: boolean;
+  paymentsError?: string | null;
 }
 
 function formatDateTime(iso: string | null | undefined): string {
@@ -73,9 +89,44 @@ function formatAuditEventLabel(eventType: string): string {
       return "Draft Deleted";
     case "invoice.cancelled":
       return "Invoice Cancelled";
+    case "invoice_payment.recorded":
+      return "Payment Recorded";
+    case "invoice_payment.reversed":
+      return "Payment Reversed";
     default:
       return eventType.replaceAll(".", " ");
   }
+}
+
+function formatPaymentMethodLabel(method: InvoicePaymentMethod): string {
+  switch (method) {
+    case "cash":
+      return "Cash";
+    case "card":
+      return "Card";
+    case "bank_transfer":
+      return "Bank Transfer";
+    case "other":
+      return "Other";
+  }
+}
+
+function getPaymentStatusBadge(status: InvoicePaymentStatus): {
+  label: string;
+  className: string;
+} {
+  if (status === "reversed") {
+    return {
+      label: "Reversed",
+      className:
+        "bg-red-50 text-red-700 ring-red-600/20 dark:bg-red-950/40 dark:text-red-300 dark:ring-red-500/30",
+    };
+  }
+  return {
+    label: "Recorded",
+    className:
+      "bg-emerald-50 text-emerald-700 ring-emerald-600/20 dark:bg-emerald-950/40 dark:text-emerald-300 dark:ring-emerald-500/30",
+  };
 }
 
 export function InvoiceDetailView({
@@ -85,9 +136,15 @@ export function InvoiceDetailView({
   canUpdate,
   canIssue,
   canViewCustomer,
+  canViewPayments = false,
+  canRecordPayment = false,
+  defaultPaymentDate,
+  paymentsLoading = false,
+  paymentsError = null,
 }: InvoiceDetailViewProps) {
   const router = useRouter();
-  const { invoice, items } = detail;
+  const [isRefreshing, startRefreshTransition] = useTransition();
+  const { invoice, items, payments } = detail;
   const isOverdue = invoice.isOverdue;
   const lineDiscountsTotal = items.reduce(
     (sum, item) => sum + item.lineDiscountAmount,
@@ -96,12 +153,29 @@ export function InvoiceDetailView({
 
   const issueIdempotencyKeyRef = useRef<string>(generateClientUuid());
   const [confirmMode, setConfirmMode] = useState<"issue" | "delete" | null>(null);
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [paymentNotice, setPaymentNotice] = useState<string | null>(null);
   const [isMutating, setIsMutating] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const isDraft = invoice.status === "draft";
+  const isPayable = invoice.status === "issued" || invoice.status === "partially_paid";
   const statusMeta = getInvoiceStatusBadge(invoice.status);
   const currency = invoice.currency;
+  const resolvedDefaultPaymentDate =
+    defaultPaymentDate || getOrgLocalDateString(detail.organization.timezone || "UTC");
+
+  function handlePaymentSuccess(result: RecordInvoicePaymentResult) {
+    setActionError(null);
+    setPaymentNotice(
+      result.isReplay
+        ? `Payment ${result.paymentNumber} already recorded (idempotent replay).`
+        : `Payment ${result.paymentNumber} recorded successfully.`
+    );
+    startRefreshTransition(() => {
+      router.refresh();
+    });
+  }
 
   async function handleConfirmIssue() {
     setActionError(null);
@@ -175,10 +249,10 @@ export function InvoiceDetailView({
           </div>
         </div>
 
-        {/* Strict P0 Draft-Only Actions */}
-        {isDraft && (canUpdate || canIssue) && (
+        {/* Strict P0 Draft-Only Actions & Payable Collection Action */}
+        {((isDraft && (canUpdate || canIssue)) || (isPayable && canRecordPayment)) && (
           <div className="flex flex-wrap items-center gap-2">
-            {canUpdate && (
+            {isDraft && canUpdate && (
               <Link href={`/${slug}/invoices/${invoice.id}/edit`}>
                 <Button variant="outline" size="sm">
                   <Edit3 className="h-4 w-4 mr-1.5" />
@@ -186,7 +260,7 @@ export function InvoiceDetailView({
                 </Button>
               </Link>
             )}
-            {canUpdate && (
+            {isDraft && canUpdate && (
               <Button
                 variant="outline"
                 size="sm"
@@ -200,7 +274,7 @@ export function InvoiceDetailView({
                 Delete Draft
               </Button>
             )}
-            {canIssue && (
+            {isDraft && canIssue && (
               <Button
                 size="sm"
                 onClick={() => {
@@ -213,9 +287,44 @@ export function InvoiceDetailView({
                 Issue Invoice
               </Button>
             )}
+            {isPayable && canRecordPayment && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setActionError(null);
+                  setPaymentNotice(null);
+                  setIsPaymentModalOpen(true);
+                }}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                <CreditCard className="h-4 w-4 mr-1.5" />
+                Record Payment
+              </Button>
+            )}
           </div>
         )}
       </div>
+
+      {/* Payment Recorded Success Notice */}
+      {paymentNotice && (
+        <div
+          role="status"
+          className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-emerald-300 flex items-center justify-between gap-2"
+        >
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>{paymentNotice}</span>
+          </div>
+          <button
+            type="button"
+            aria-label="Dismiss payment confirmation"
+            onClick={() => setPaymentNotice(null)}
+            className="rounded p-1 hover:bg-emerald-100 dark:hover:bg-emerald-900/40"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Inline Action Error Banner (outside modal if needed) */}
       {actionError && confirmMode === null && (
@@ -561,6 +670,174 @@ export function InvoiceDetailView({
         </div>
       </div>
 
+      {/* Payment History Section (T043, FR-020..FR-023) */}
+      {!isDraft && (
+        <div className="rounded-xl border border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm overflow-hidden">
+          <div className="px-5 py-4 border-b border-gray-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <CreditCard className="h-4 w-4 text-gray-500 dark:text-zinc-400" />
+              <h2 className="text-base font-semibold text-gray-900 dark:text-zinc-100">
+                Payment History
+              </h2>
+              {canViewPayments && (
+                <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-zinc-800 text-gray-600 dark:text-zinc-400">
+                  {payments.length}
+                </span>
+              )}
+            </div>
+            {(paymentsLoading || isRefreshing) && (
+              <div
+                role="status"
+                className="inline-flex items-center gap-1.5 text-xs text-blue-600 dark:text-blue-400"
+              >
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span>Refreshing payment history...</span>
+              </div>
+            )}
+          </div>
+
+          {!canViewPayments ? (
+            <div className="px-5 py-6 flex items-center gap-2 text-xs sm:text-sm text-gray-500 dark:text-zinc-400">
+              <Lock className="h-4 w-4 shrink-0" />
+              <span>
+                Payment history requires the{" "}
+                <code className="font-mono text-xs">invoice_payments:read</code> permission.
+              </span>
+            </div>
+          ) : paymentsError ? (
+            <div
+              role="alert"
+              className="m-5 rounded-lg border border-red-200 bg-red-50 p-3.5 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300 flex items-center gap-2"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{paymentsError}</span>
+            </div>
+          ) : paymentsLoading && payments.length === 0 ? (
+            <div className="px-5 py-8 text-center text-sm text-gray-500 dark:text-zinc-400 flex items-center justify-center gap-2">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>Loading payment records...</span>
+            </div>
+          ) : payments.length === 0 ? (
+            <div className="px-5 py-8 text-center text-sm text-gray-500 dark:text-zinc-400">
+              No payments have been recorded for this invoice yet.
+            </div>
+          ) : (
+            <>
+              {/* Desktop Payment History Table */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200 dark:divide-zinc-800 text-sm">
+                  <thead className="bg-gray-50 dark:bg-zinc-950/60">
+                    <tr>
+                      <th className="px-5 py-3 text-left font-medium text-gray-500 dark:text-zinc-400">
+                        Payment #
+                      </th>
+                      <th className="px-4 py-3 text-left font-medium text-gray-500 dark:text-zinc-400">
+                        Date
+                      </th>
+                      <th className="px-4 py-3 text-left font-medium text-gray-500 dark:text-zinc-400">
+                        Method
+                      </th>
+                      <th className="px-4 py-3 text-left font-medium text-gray-500 dark:text-zinc-400">
+                        Reference
+                      </th>
+                      <th className="px-4 py-3 text-center font-medium text-gray-500 dark:text-zinc-400">
+                        Status
+                      </th>
+                      <th className="px-4 py-3 text-right font-medium text-gray-500 dark:text-zinc-400">
+                        Amount
+                      </th>
+                      <th className="px-5 py-3 text-right font-medium text-gray-500 dark:text-zinc-400">
+                        Balance After Payment
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 dark:divide-zinc-800">
+                    {payments.map((payment) => {
+                      const pBadge = getPaymentStatusBadge(payment.status);
+                      return (
+                        <tr key={payment.id}>
+                          <td className="px-5 py-3 font-mono text-xs font-semibold text-gray-900 dark:text-zinc-100 whitespace-nowrap">
+                            {payment.paymentNumber}
+                          </td>
+                          <td className="px-4 py-3 text-gray-600 dark:text-zinc-400 whitespace-nowrap">
+                            {formatCalendarDate(payment.paymentDate)}
+                          </td>
+                          <td className="px-4 py-3 text-gray-800 dark:text-zinc-200 whitespace-nowrap">
+                            {formatPaymentMethodLabel(payment.paymentMethod)}
+                          </td>
+                          <td className="px-4 py-3 font-mono text-xs text-gray-600 dark:text-zinc-400">
+                            {payment.referenceNo || "—"}
+                          </td>
+                          <td className="px-4 py-3 text-center">
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ring-1 ring-inset ${pBadge.className}`}
+                            >
+                              {pBadge.label}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-right tabular-nums font-medium text-gray-900 dark:text-zinc-100 whitespace-nowrap">
+                            {formatCurrency(payment.amount, currency)}
+                          </td>
+                          <td className="px-5 py-3 text-right tabular-nums font-semibold text-gray-900 dark:text-zinc-100 whitespace-nowrap">
+                            {formatCurrency(payment.balanceAfterPayment, currency)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Payment History Cards */}
+              <div className="md:hidden divide-y divide-gray-200 dark:divide-zinc-800">
+                {payments.map((payment) => {
+                  const pBadge = getPaymentStatusBadge(payment.status);
+                  return (
+                    <div key={payment.id} className="p-4 space-y-2 text-sm">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="font-mono text-xs font-semibold text-gray-900 dark:text-zinc-100">
+                            {payment.paymentNumber}
+                          </p>
+                          <p className="text-xs text-gray-500 dark:text-zinc-400">
+                            {formatCalendarDate(payment.paymentDate)} ·{" "}
+                            {formatPaymentMethodLabel(payment.paymentMethod)}
+                          </p>
+                        </div>
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ring-1 ring-inset ${pBadge.className}`}
+                        >
+                          {pBadge.label}
+                        </span>
+                      </div>
+                      {payment.referenceNo && (
+                        <p className="font-mono text-xs text-gray-600 dark:text-zinc-400">
+                          Ref: {payment.referenceNo}
+                        </p>
+                      )}
+                      <div className="flex items-center justify-between pt-1 text-xs">
+                        <span className="text-gray-600 dark:text-zinc-400">
+                          Paid:{" "}
+                          <strong className="text-gray-900 dark:text-zinc-100 tabular-nums">
+                            {formatCurrency(payment.amount, currency)}
+                          </strong>
+                        </span>
+                        <span className="text-gray-600 dark:text-zinc-400">
+                          Balance after:{" "}
+                          <strong className="text-gray-900 dark:text-zinc-100 tabular-nums">
+                            {formatCurrency(payment.balanceAfterPayment, currency)}
+                          </strong>
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
       {/* Document Lifecycle & Audit Trail */}
       <div className="rounded-xl border border-gray-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5 shadow-sm space-y-4">
         <div className="flex items-center gap-2">
@@ -723,6 +1000,23 @@ export function InvoiceDetailView({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Record Payment Modal (T042) */}
+      {isPayable && canRecordPayment && (
+        <InvoicePaymentModal
+          isOpen={isPaymentModalOpen}
+          onClose={() => setIsPaymentModalOpen(false)}
+          slug={slug}
+          invoiceId={invoice.id}
+          invoiceNumber={invoice.invoiceNumber ?? "Invoice"}
+          currency={currency}
+          totalAmount={invoice.totalAmount}
+          paidAmount={invoice.paidAmount}
+          outstandingBalance={invoice.outstandingBalance}
+          defaultPaymentDate={resolvedDefaultPaymentDate}
+          onSuccess={handlePaymentSuccess}
+        />
       )}
     </div>
   );
