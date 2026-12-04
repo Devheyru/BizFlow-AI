@@ -193,4 +193,97 @@ describe("CustomerDetailView Component Unit Tests (T046, US2)", () => {
       expect(customerActions.archiveCustomerAction).toHaveBeenCalledWith(mockSlug, "cust-999");
     });
   });
+
+  it("hides Customer Invoices tab when canViewInvoices is false (customers:read only)", () => {
+    render(
+      <CustomerDetailView
+        slug={mockSlug}
+        customer={mockCustomer}
+        purchaseHistory={mockHistory}
+        canUpdate={true}
+        canArchive={true}
+        canViewSales={true}
+        canViewInvoices={false}
+      />
+    );
+
+    expect(screen.queryByRole("button", { name: /^Invoices/i })).toBeNull();
+  });
+
+  it("shows Customer Invoices tab and billed totals excluding drafts and cancelled invoices when canViewInvoices is true", () => {
+    render(
+      <CustomerDetailView
+        slug={mockSlug}
+        customer={mockCustomer}
+        purchaseHistory={mockHistory}
+        canUpdate={true}
+        canArchive={true}
+        canViewSales={true}
+        canViewInvoices={true}
+        canCreateInvoice={true}
+        currency="USD"
+        customerInvoices={{
+          customerId: "cust-999",
+          currency: "USD",
+          summary: {
+            billedCount: 1,
+            billedTotal: 500,
+            paidTotal: 100,
+            outstandingBalanceTotal: 400,
+            overdueCount: 1,
+            overdueBalanceTotal: 400,
+            draftCount: 1,
+            cancelledCount: 1,
+          },
+          invoices: [
+            {
+              id: "inv-issued",
+              invoiceNumber: "INV-20261201-0001",
+              customerId: "cust-999",
+              issueDate: "2026-11-01",
+              dueDate: "2026-11-15",
+              status: "partially_paid",
+              isOverdue: true,
+              currency: "USD",
+              totalAmount: 500,
+              paidAmount: 100,
+              outstandingBalance: 400,
+              issuedAt: "2026-11-01T10:00:00Z",
+              paidAt: null,
+              createdAt: "2026-11-01T10:00:00Z",
+            },
+            {
+              id: "inv-draft",
+              invoiceNumber: null,
+              customerId: "cust-999",
+              issueDate: "2026-12-01",
+              dueDate: "2026-12-15",
+              status: "draft",
+              isOverdue: false,
+              currency: "USD",
+              totalAmount: 999,
+              paidAmount: 0,
+              outstandingBalance: 999,
+              issuedAt: null,
+              paidAt: null,
+              createdAt: "2026-12-01T10:00:00Z",
+            },
+          ],
+        }}
+      />
+    );
+
+    const invoicesTab = screen.getByRole("button", { name: /^Invoices/i });
+    fireEvent.click(invoicesTab);
+
+    expect(screen.getByText("1 draft · 1 cancelled excluded")).toBeDefined();
+    expect(screen.getAllByText("$500.00").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("$100.00").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("$400.00").length).toBeGreaterThan(0);
+    expect(screen.getByText("INV-20261201-0001")).toBeDefined();
+    expect(screen.getByText("Overdue")).toBeDefined();
+    expect(screen.getByRole("link", { name: /New Invoice/i }).getAttribute("href")).toBe(
+      "/test-store/invoices/new?customerId=cust-999"
+    );
+  });
 });

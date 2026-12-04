@@ -1,0 +1,221 @@
+import React from "react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { InvoiceDetailView } from "@/components/invoices/invoice-detail-view";
+import * as invoiceActions from "@/actions/invoice-actions";
+import type { InvoiceDetail } from "@/types/invoices";
+
+const mockPush = vi.fn();
+const mockRefresh = vi.fn();
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: mockPush,
+    refresh: mockRefresh,
+  }),
+}));
+
+vi.mock("@/actions/invoice-actions", () => ({
+  deleteDraftInvoiceAction: vi.fn(),
+  issueInvoiceAction: vi.fn(),
+}));
+
+describe("InvoiceDetailView Component Unit Tests (T037, US1)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const baseOrganization = {
+    id: "org-1",
+    name: "Acme Corp",
+    address: "100 Main St",
+    phone: "+15550001111",
+    email: "billing@acme.com",
+    taxId: "US-99",
+    currency: "USD",
+    timezone: "UTC",
+  };
+
+  const draftDetail: InvoiceDetail = {
+    invoice: {
+      id: "11111111-1111-4111-8111-111111111111",
+      organizationId: "org-1",
+      invoiceNumber: null,
+      customerId: "cust-1",
+      customerNameSnapshot: "Alpha Retail",
+      customerEmailSnapshot: "alpha@retail.com",
+      customerPhoneSnapshot: "+15551112222",
+      issueDate: "2026-12-01",
+      dueDate: "2026-12-15",
+      status: "draft",
+      isOverdue: false,
+      currency: "USD",
+      taxName: "VAT",
+      taxRate: 15,
+      isTaxInclusive: false,
+      isTaxExempt: false,
+      subtotal: 200,
+      invoiceDiscountAmount: 10,
+      taxableAmount: 190,
+      taxAmount: 28.5,
+      totalAmount: 218.5,
+      paidAmount: 0,
+      outstandingBalance: 218.5,
+      notes: "Thank you for your business",
+      paymentInstructions: "Wire to ACME",
+      issuedAt: null,
+      issuedBy: null,
+      paidAt: null,
+      cancelledAt: null,
+      cancelledBy: null,
+      cancellationReason: null,
+      createdBy: "user-1",
+      createdAt: "2026-12-01T10:00:00Z",
+      updatedAt: "2026-12-01T10:30:00Z",
+    },
+    organization: baseOrganization,
+    items: [
+      {
+        id: "item-1",
+        sortOrder: 0,
+        productId: "prod-1",
+        skuSnapshot: "SKU-1",
+        unitOfMeasureSnapshot: "piece",
+        description: "Pro Widget",
+        quantity: 2,
+        unitPrice: 100,
+        lineDiscountAmount: 0,
+        allocatedInvoiceDisc: 10,
+        isTaxable: true,
+        taxableAmount: 190,
+        allocatedTaxAmount: 28.5,
+        totalPrice: 218.5,
+      },
+    ],
+    payments: [],
+  };
+
+  it("renders draft actions when permitted and executes Issue Invoice with stable idempotencyKey", async () => {
+    vi.mocked(invoiceActions.issueInvoiceAction).mockResolvedValue({
+      success: true,
+      data: {
+        success: true,
+        isReplay: false,
+        invoiceId: draftDetail.invoice.id,
+        invoiceNumber: "INV-20261201-0001",
+        status: "issued",
+        currency: "USD",
+        totalAmount: 218.5,
+        outstandingBalance: 218.5,
+        issuedAt: "2026-12-01T11:00:00Z",
+      },
+    });
+
+    render(
+      <InvoiceDetailView
+        slug="acme"
+        detail={draftDetail}
+        auditEvents={[
+          {
+            id: "ev-1",
+            eventType: "invoice.created",
+            actorName: "Owner User",
+            createdAt: "2026-12-01T10:00:00Z",
+            metadata: { invoice_id: draftDetail.invoice.id },
+          },
+        ]}
+        canUpdate={true}
+        canIssue={true}
+        canViewCustomer={true}
+      />
+    );
+
+    expect(screen.getByRole("link", { name: /Edit Draft/i }).getAttribute("href")).toBe(
+      `/acme/invoices/${draftDetail.invoice.id}/edit`
+    );
+    expect(screen.getByRole("button", { name: /Delete Draft/i })).toBeDefined();
+    expect(screen.getByText("Draft Created")).toBeDefined();
+    expect(screen.getByText(/by Owner User/i)).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: /Issue Invoice/i }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: /Confirm Issue/i }));
+
+    await waitFor(() => {
+      expect(invoiceActions.issueInvoiceAction).toHaveBeenCalledWith("acme", {
+        invoiceId: draftDetail.invoice.id,
+        idempotencyKey: expect.any(String),
+      });
+      expect(mockRefresh).toHaveBeenCalled();
+    });
+  });
+
+  it("deletes a draft invoice after confirmation and navigates back to /invoices", async () => {
+    vi.mocked(invoiceActions.deleteDraftInvoiceAction).mockResolvedValue({
+      success: true,
+      data: { success: true, invoiceId: draftDetail.invoice.id, deleted: true },
+    });
+
+    render(
+      <InvoiceDetailView
+        slug="acme"
+        detail={draftDetail}
+        auditEvents={[]}
+        canUpdate={true}
+        canIssue={false}
+        canViewCustomer={true}
+      />
+    );
+
+    expect(screen.queryByRole("button", { name: /Issue Invoice/i })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Delete Draft/i }));
+
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: /Confirm Delete/i }));
+
+    await waitFor(() => {
+      expect(invoiceActions.deleteDraftInvoiceAction).toHaveBeenCalledWith(
+        "acme",
+        draftDetail.invoice.id
+      );
+      expect(mockPush).toHaveBeenCalledWith("/acme/invoices");
+    });
+  });
+
+  it("hides draft actions and displays overdue + immutability state on issued invoices without P1+ controls", () => {
+    const issuedDetail: InvoiceDetail = {
+      ...draftDetail,
+      invoice: {
+        ...draftDetail.invoice,
+        invoiceNumber: "INV-20261115-0001",
+        status: "issued",
+        isOverdue: true,
+        issuedAt: "2026-11-15T12:00:00Z",
+      },
+    };
+
+    render(
+      <InvoiceDetailView
+        slug="acme"
+        detail={issuedDetail}
+        auditEvents={[]}
+        canUpdate={true}
+        canIssue={true}
+        canViewCustomer={false}
+      />
+    );
+
+    expect(screen.getByText("INV-20261115-0001")).toBeDefined();
+    expect(screen.getByText("Overdue")).toBeDefined();
+    expect(screen.getByText(/finalized \(Issued\) and is immutable/i)).toBeDefined();
+
+    expect(screen.queryByRole("link", { name: /Edit Draft/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Delete Draft/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Issue Invoice/i })).toBeNull();
+    // P1+ excluded controls must not be present
+    expect(screen.queryByRole("button", { name: /Record Payment/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Cancel Invoice/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Duplicate/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Print/i })).toBeNull();
+  });
+});
