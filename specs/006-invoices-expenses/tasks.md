@@ -109,9 +109,9 @@
 
 **Independent Test**: Issue a \$200 invoice, record \$75 `bank_transfer` (`balance_after_payment = 125.0000`, `status = 'partially_paid'`), verify \$150 attempt fails (`P0075`), and record \$125 `cash` (`balance_after_payment = 0.0000`, `status = 'paid'`).
 
-- [ ] T041 [US2] Implement `recordInvoicePaymentAction` in `src/actions/invoice-actions.ts` per `contracts/server-actions.md` §3 (depends strictly on P0 `T012` and `T033`; shared-file edit order is `T033 → T041 → T044` for P0-only, or `T033 → T039 → T041 → T044` if optional P1 `T039` is selected, without making `T041` depend on `T039`)
-- [ ] T042 [US2] Build Record Payment modal (method selector, mandatory non-cash reference validation, idempotent key guard, overpayment feedback) in `src/components/invoices/invoice-payment-modal.tsx`
-- [ ] T043 [US2] Wire `invoice-payment-modal.tsx` and payment history table (`IPAY-...`, amount, `balance_after_payment`) into `src/components/invoices/invoice-detail-view.tsx` (depends strictly on P0 `T037`, `T041`, and `T042`; serialize edits if optional `T040` is also selected)
+- [x] T041 [US2] Implement `recordInvoicePaymentAction` in `src/actions/invoice-actions.ts` per `contracts/server-actions.md` §3 (depends strictly on P0 `T012` and `T033`; shared-file edit order is `T033 → T041 → T044` for P0-only, or `T033 → T039 → T041 → T044` if optional P1 `T039` is selected, without making `T041` depend on `T039`)
+- [x] T042 [US2] Build Record Payment modal (method selector, mandatory non-cash reference validation, idempotent key guard, overpayment feedback) in `src/components/invoices/invoice-payment-modal.tsx`
+- [x] T043 [US2] Wire `invoice-payment-modal.tsx` and payment history table (`IPAY-...`, amount, `balance_after_payment`) into `src/components/invoices/invoice-detail-view.tsx` (depends strictly on P0 `T037`, `T041`, and `T042`; serialize edits if optional `T040` is also selected)
 
 **Checkpoint**: User Story 2 partial/full invoice payment collection works and reconciles exact outstanding balances.
 
@@ -123,10 +123,10 @@
 
 **Independent Test**: Create an issued invoice with `due_date < org_today` (`is_overdue = true`), record a payment, confirm cancellation fails (`P0076`), reverse payment (`is_replay = true` on retry, `P0078` on new key against reversed row, zero refund disbursement), and cancel invoice cleanly.
 
-- [ ] T044 [US3] Implement `cancelInvoiceAction` and `reverseInvoicePaymentAction` in `src/actions/invoice-actions.ts` (sequential after `T041`)
-- [ ] T045 [P] [US3] Build Cancel Invoice confirmation modal (`cancellation_reason`, clear block notice if active payments exist) in `src/components/invoices/cancel-invoice-dialog.tsx`
-- [ ] T046 [P] [US3] Build Reverse Payment confirmation modal (`reversal_reason`, explicit internal billing-ledger correction disclosure) in `src/components/invoices/reverse-payment-dialog.tsx`
-- [ ] T047 [US3] Add `Overdue` filter tab & badges in `src/components/invoices/invoices-list-view.tsx` and wire cancel/reverse triggers in `src/components/invoices/invoice-detail-view.tsx` (depends on `T043`, `T044`, `T045`, `T046`)
+- [x] T044 [US3] Implement `cancelInvoiceAction` and `reverseInvoicePaymentAction` in `src/actions/invoice-actions.ts` (sequential after `T041`)
+- [x] T045 [P] [US3] Build Cancel Invoice confirmation modal (`cancellation_reason`, clear block notice if active payments exist) in `src/components/invoices/cancel-invoice-dialog.tsx`
+- [x] T046 [P] [US3] Build Reverse Payment confirmation modal (`reversal_reason`, explicit internal billing-ledger correction disclosure) in `src/components/invoices/reverse-payment-dialog.tsx`
+- [x] T047 [US3] Add `Overdue` filter tab & badges in `src/components/invoices/invoices-list-view.tsx` and wire cancel/reverse triggers in `src/components/invoices/invoice-detail-view.tsx` (depends on `T043`, `T044`, `T045`, `T046`)
 
 **Checkpoint**: User Story 3 overdue tracking, cancellation rules, and payment reversals work end-to-end.
 

@@ -4,12 +4,15 @@ import * as authContext from "@/lib/auth/context";
 import * as supabaseServer from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import {
+  cancelInvoiceAction,
   createInvoiceAction,
   deleteDraftInvoiceAction,
   getCustomerInvoicesAction,
   getInvoiceDetailAction,
   getInvoicesAction,
   issueInvoiceAction,
+  recordInvoicePaymentAction,
+  reverseInvoicePaymentAction,
   updateInvoiceAction,
 } from "@/actions/invoice-actions";
 import type { TenantContext } from "@/types/auth";
@@ -378,6 +381,124 @@ describe("Feature 006 Phase 3 P0 Invoice Server Actions (T033)", () => {
         expect(res.data.invoice.taxRate).toBe(15);
         expect(res.data.items[0]!.quantity).toBe(2);
         expect(res.data.items[0]!.skuSnapshot).toBe("SKU-001");
+      }
+    });
+
+    const buildMockRpcDetailWithPayment = () => ({
+      invoice: {
+        id: INVOICE_ID,
+        organization_id: ORG_ID,
+        invoice_number: "INV-20261204-0001",
+        customer_id: CUSTOMER_ID,
+        customer_name_snapshot: "Acme",
+        customer_email_snapshot: null,
+        customer_phone_snapshot: null,
+        issue_date: "2026-12-01",
+        due_date: "2026-12-15",
+        status: "partially_paid",
+        is_overdue: false,
+        currency: "USD",
+        tax_name: "VAT",
+        tax_rate: "0.0000",
+        is_tax_inclusive: false,
+        is_tax_exempt: true,
+        subtotal: "100.0000",
+        invoice_discount_amount: "0.0000",
+        taxable_amount: "100.0000",
+        tax_amount: "0.0000",
+        total_amount: "100.0000",
+        paid_amount: "40.0000",
+        outstanding_balance: "60.0000",
+        notes: null,
+        payment_instructions: null,
+        issued_at: "2026-12-01T10:00:00Z",
+        issued_by: USER_ID,
+        paid_at: null,
+        cancelled_at: null,
+        cancelled_by: null,
+        cancellation_reason: null,
+        created_by: USER_ID,
+        created_at: "2026-12-01T09:00:00Z",
+        updated_at: "2026-12-04T09:00:00Z",
+      },
+      organization: {
+        id: ORG_ID,
+        name: "Demo Store",
+        address: "100 Main St",
+        phone: "+15550100",
+        email: "billing@demostore.com",
+        tax_id: "TAX-123",
+        currency: "USD",
+        timezone: "UTC",
+      },
+      items: [],
+      payments: [
+        {
+          id: "99999999-9999-4999-8999-999999999999",
+          payment_number: "IPAY-20261204-0001",
+          payment_method: "cash",
+          amount: "40.0000",
+          balance_after_payment: "60.0000",
+          payment_date: "2026-12-04",
+          reference_no: null,
+          notes: "Partial payment",
+          status: "recorded",
+          reversed_at: null,
+          reversed_by: null,
+          reversal_reason: null,
+          created_by: USER_ID,
+          created_at: "2026-12-04T09:00:00Z",
+        },
+      ],
+    });
+
+    it("strips payment history when caller holds invoices:read without invoice_payments:read", async () => {
+      const readOnlyInvoicesCtx = await buildRealTenantContext({
+        role: "cashier",
+        permissions: ["invoices:read"],
+      });
+      vi.spyOn(authContext, "resolveTenantContext").mockResolvedValueOnce({
+        ok: true,
+        context: readOnlyInvoicesCtx,
+      });
+
+      vi.mocked(supabaseServer.createClient).mockResolvedValueOnce({
+        rpc: vi.fn().mockResolvedValue({
+          data: buildMockRpcDetailWithPayment(),
+          error: null,
+        }),
+      } as unknown as SupabaseClient);
+
+      const res = await getInvoiceDetailAction(SLUG, INVOICE_ID);
+      expect(res.success).toBe(true);
+      if (res.success) {
+        expect(res.data.payments).toEqual([]);
+        expect(res.data.invoice.paidAmount).toBe(40);
+      }
+    });
+
+    it("preserves payment history when caller holds both invoices:read and invoice_payments:read", async () => {
+      const withPaymentsCtx = await buildRealTenantContext({
+        role: "manager",
+        permissions: ["invoices:read", "invoice_payments:read"],
+      });
+      vi.spyOn(authContext, "resolveTenantContext").mockResolvedValueOnce({
+        ok: true,
+        context: withPaymentsCtx,
+      });
+
+      vi.mocked(supabaseServer.createClient).mockResolvedValueOnce({
+        rpc: vi.fn().mockResolvedValue({
+          data: buildMockRpcDetailWithPayment(),
+          error: null,
+        }),
+      } as unknown as SupabaseClient);
+
+      const res = await getInvoiceDetailAction(SLUG, INVOICE_ID);
+      expect(res.success).toBe(true);
+      if (res.success) {
+        expect(res.data.payments).toHaveLength(1);
+        expect(res.data.payments[0]!.paymentNumber).toBe("IPAY-20261204-0001");
       }
     });
   });
@@ -785,6 +906,565 @@ describe("Feature 006 Phase 3 P0 Invoice Server Actions (T033)", () => {
         expect(issued.data.invoiceNumber).toBe("INV-20261203-0001");
         expect(issued.data.status).toBe("paid");
         expect(issued.data.totalAmount).toBe(0);
+      }
+    });
+  });
+
+  // ============================================================================
+  // 8. recordInvoicePaymentAction (T041, FR-016..FR-021)
+  // ============================================================================
+  describe("recordInvoicePaymentAction", () => {
+    it("enforces invoice_payments:create permission and server tenant context", async () => {
+      const noPayCtx = await buildRealTenantContext({
+        role: "manager",
+        permissions: ["invoices:read", "invoice_payments:read"],
+      });
+      vi.spyOn(authContext, "resolveTenantContext").mockResolvedValueOnce({
+        ok: true,
+        context: noPayCtx,
+      });
+
+      const res = await recordInvoicePaymentAction(SLUG, {
+        invoiceId: INVOICE_ID,
+        paymentMethod: "cash",
+        amount: 50,
+        paymentDate: "2026-12-04",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      });
+
+      expect(res.success).toBe(false);
+      if (!res.success) expect(res.error.code).toBe("FORBIDDEN");
+    });
+
+    it("rejects malformed UUIDs, negative/zero amounts, non-cash missing reference, bad dates, and precision violations (JPY/USD)", async () => {
+      const usdCtx = await buildRealTenantContext({ currency: "USD" });
+      const jpyCtx = await buildRealTenantContext({ currency: "JPY" });
+      const spy = vi.spyOn(authContext, "resolveTenantContext");
+
+      const invalidPayloads: Array<{ label: string; input: Record<string, unknown> }> = [
+        {
+          label: "bad invoice UUID",
+          input: {
+            invoiceId: "not-uuid",
+            paymentMethod: "cash",
+            amount: 10,
+            paymentDate: "2026-12-04",
+            idempotencyKey: IDEMPOTENCY_KEY,
+          },
+        },
+        {
+          label: "zero amount",
+          input: {
+            invoiceId: INVOICE_ID,
+            paymentMethod: "cash",
+            amount: 0,
+            paymentDate: "2026-12-04",
+            idempotencyKey: IDEMPOTENCY_KEY,
+          },
+        },
+        {
+          label: "unsupported payment method",
+          input: {
+            invoiceId: INVOICE_ID,
+            paymentMethod: "crypto",
+            amount: 10,
+            paymentDate: "2026-12-04",
+            referenceNo: "TXN-1",
+            idempotencyKey: IDEMPOTENCY_KEY,
+          },
+        },
+        {
+          label: "card missing reference",
+          input: {
+            invoiceId: INVOICE_ID,
+            paymentMethod: "card",
+            amount: 10,
+            paymentDate: "2026-12-04",
+            referenceNo: "   ",
+            idempotencyKey: IDEMPOTENCY_KEY,
+          },
+        },
+        {
+          label: "invalid calendar date",
+          input: {
+            invoiceId: INVOICE_ID,
+            paymentMethod: "cash",
+            amount: 10,
+            paymentDate: "2026-02-30",
+            idempotencyKey: IDEMPOTENCY_KEY,
+          },
+        },
+        {
+          label: "USD 3 decimals even with spoofed organizationId/currency",
+          input: {
+            organizationId: "99999999-9999-4999-8999-999999999999",
+            currency: "KWD",
+            invoiceId: INVOICE_ID,
+            paymentMethod: "cash",
+            amount: 10.123,
+            paymentDate: "2026-12-04",
+            idempotencyKey: IDEMPOTENCY_KEY,
+          },
+        },
+      ];
+
+      for (const tc of invalidPayloads) {
+        spy.mockResolvedValueOnce({ ok: true, context: usdCtx });
+        const res = await recordInvoicePaymentAction(SLUG, tc.input);
+        expect(res.success, tc.label).toBe(false);
+        if (!res.success) expect(res.error.code, tc.label).toBe("VALIDATION_ERROR");
+      }
+
+      spy.mockResolvedValueOnce({
+        ok: true,
+        context: jpyCtx,
+      });
+      const jpyFrac = await recordInvoicePaymentAction(SLUG, {
+        invoiceId: INVOICE_ID,
+        paymentMethod: "cash",
+        amount: 100.5,
+        paymentDate: "2026-12-04",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      });
+      expect(jpyFrac.success).toBe(false);
+      if (!jpyFrac.success) expect(jpyFrac.error.code).toBe("VALIDATION_ERROR");
+    });
+
+    it("passes authoritative org_id and trimmed payload to record_invoice_payment RPC, revalidates, and returns contract result", async () => {
+      const ctx = await buildRealTenantContext({ currency: "USD" });
+      vi.spyOn(authContext, "resolveTenantContext").mockResolvedValueOnce({
+        ok: true,
+        context: ctx,
+      });
+
+      const mockRpc = vi.fn().mockResolvedValue({
+        data: {
+          success: true,
+          is_replay: false,
+          payment_id: "88888888-8888-4888-8888-888888888888",
+          payment_number: "IPAY-20261204-0001",
+          balance_after_payment: "125.0000",
+          invoice_status: "partially_paid",
+          outstanding_balance: "125.0000",
+        },
+        error: null,
+      });
+      vi.mocked(supabaseServer.createClient).mockResolvedValueOnce({
+        rpc: mockRpc,
+      } as unknown as SupabaseClient);
+
+      const res = await recordInvoicePaymentAction(SLUG, {
+        organizationId: "99999999-9999-4999-8999-999999999999",
+        invoiceId: INVOICE_ID,
+        paymentMethod: "bank_transfer",
+        amount: 75,
+        paymentDate: "2026-12-04",
+        referenceNo: "  WT-1001  ",
+        notes: "  First wire  ",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      });
+
+      expect(mockRpc).toHaveBeenCalledWith("record_invoice_payment", {
+        p_org_id: ORG_ID,
+        p_invoice_id: INVOICE_ID,
+        p_payment_method: "bank_transfer",
+        p_amount: 75,
+        p_payment_date: "2026-12-04",
+        p_reference_no: "WT-1001",
+        p_notes: "First wire",
+        p_idempotency_key: IDEMPOTENCY_KEY,
+      });
+
+      expect(res.success).toBe(true);
+      if (res.success) {
+        expect(res.data).toEqual({
+          success: true,
+          isReplay: false,
+          paymentId: "88888888-8888-4888-8888-888888888888",
+          paymentNumber: "IPAY-20261204-0001",
+          balanceAfterPayment: 125,
+          invoiceStatus: "partially_paid",
+          outstandingBalance: 125,
+        });
+      }
+
+      expect(revalidatePath).toHaveBeenCalledWith(`/${SLUG}/invoices`);
+      expect(revalidatePath).toHaveBeenCalledWith(`/${SLUG}/invoices/${INVOICE_ID}`);
+      expect(revalidatePath).toHaveBeenCalledWith(`/${SLUG}/invoices/${INVOICE_ID}/edit`);
+    });
+
+    it("maps P0070, P0074, P0075, P0024, P0057, duplicate ref 23505, and 42501 cleanly and supports idempotent replay", async () => {
+      const ctx = await buildRealTenantContext({ currency: "USD" });
+      const errCases: Array<{
+        pgError: { code: string; message: string };
+        expectedCode: string;
+      }> = [
+        { pgError: { code: "P0070", message: "INVOICE_NOT_FOUND" }, expectedCode: "INVOICE_NOT_FOUND" },
+        { pgError: { code: "P0074", message: "INVOICE_NOT_PAYABLE" }, expectedCode: "INVOICE_NOT_PAYABLE" },
+        {
+          pgError: { code: "P0075", message: "INVOICE_PAYMENT_EXCEEDS_BALANCE" },
+          expectedCode: "INVOICE_PAYMENT_EXCEEDS_BALANCE",
+        },
+        { pgError: { code: "P0024", message: "IDEMPOTENCY_CONFLICT" }, expectedCode: "IDEMPOTENCY_CONFLICT" },
+        {
+          pgError: { code: "P0057", message: "PAYMENT_REFERENCE_REQUIRED" },
+          expectedCode: "PAYMENT_REFERENCE_REQUIRED",
+        },
+        {
+          pgError: { code: "23505", message: "duplicate key uq_invoice_payments_method_ref_active PAYMENT_REFERENCE_EXISTS" },
+          expectedCode: "PAYMENT_REFERENCE_EXISTS",
+        },
+        {
+          pgError: { code: "42501", message: "INSUFFICIENT_PERMISSIONS" },
+          expectedCode: "INSUFFICIENT_PERMISSIONS",
+        },
+      ];
+
+      for (const tc of errCases) {
+        vi.spyOn(authContext, "resolveTenantContext").mockResolvedValueOnce({
+          ok: true,
+          context: ctx,
+        });
+        vi.mocked(supabaseServer.createClient).mockResolvedValueOnce({
+          rpc: vi.fn().mockResolvedValue({ data: null, error: tc.pgError }),
+        } as unknown as SupabaseClient);
+
+        const res = await recordInvoicePaymentAction(SLUG, {
+          invoiceId: INVOICE_ID,
+          paymentMethod: "bank_transfer",
+          amount: 50,
+          paymentDate: "2026-12-04",
+          referenceNo: "WT-DUP",
+          idempotencyKey: IDEMPOTENCY_KEY,
+        });
+        expect(res.success).toBe(false);
+        if (!res.success) expect(res.error.code).toBe(tc.expectedCode);
+      }
+
+      // Replay check
+      vi.spyOn(authContext, "resolveTenantContext").mockResolvedValueOnce({
+        ok: true,
+        context: ctx,
+      });
+      vi.mocked(supabaseServer.createClient).mockResolvedValueOnce({
+        rpc: vi.fn().mockResolvedValue({
+          data: {
+            success: true,
+            is_replay: true,
+            payment_id: "88888888-8888-4888-8888-888888888888",
+            payment_number: "IPAY-20261204-0001",
+            balance_after_payment: "125.0000",
+            invoice_status: "partially_paid",
+            outstanding_balance: "125.0000",
+          },
+          error: null,
+        }),
+      } as unknown as SupabaseClient);
+
+      const replay = await recordInvoicePaymentAction(SLUG, {
+        invoiceId: INVOICE_ID,
+        paymentMethod: "cash",
+        amount: 75,
+        paymentDate: "2026-12-04",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      });
+      expect(replay.success).toBe(true);
+      if (replay.success) expect(replay.data.isReplay).toBe(true);
+    });
+  });
+
+  // ============================================================================
+  // 8. cancelInvoiceAction (T044, FR-013)
+  // ============================================================================
+  describe("cancelInvoiceAction", () => {
+    it("enforces invoices:cancel permission before touching Supabase RPC", async () => {
+      const noCancelCtx = await buildRealTenantContext({
+        role: "manager",
+        permissions: ["invoices:read", "invoices:issue"],
+      });
+      vi.spyOn(authContext, "resolveTenantContext").mockResolvedValueOnce({
+        ok: true,
+        context: noCancelCtx,
+      });
+
+      const res = await cancelInvoiceAction(SLUG, {
+        invoiceId: INVOICE_ID,
+        reason: "Customer cancelled order",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      });
+      expect(res.success).toBe(false);
+      if (!res.success) expect(res.error.code).toBe("FORBIDDEN");
+      expect(supabaseServer.createClient).not.toHaveBeenCalled();
+    });
+
+    it("rejects invalid invoiceId, short/long/blank reason, and non-UUID idempotencyKey via Zod", async () => {
+      const ctx = await buildRealTenantContext({
+        permissions: ["invoices:cancel"],
+      });
+      const spy = vi.spyOn(authContext, "resolveTenantContext");
+
+      const cases = [
+        { invoiceId: "bad-uuid", reason: "Valid reason", idempotencyKey: IDEMPOTENCY_KEY },
+        { invoiceId: INVOICE_ID, reason: "ab", idempotencyKey: IDEMPOTENCY_KEY },
+        { invoiceId: INVOICE_ID, reason: "   ", idempotencyKey: IDEMPOTENCY_KEY },
+        { invoiceId: INVOICE_ID, reason: "x".repeat(256), idempotencyKey: IDEMPOTENCY_KEY },
+        { invoiceId: INVOICE_ID, reason: "Valid reason", idempotencyKey: "not-a-uuid" },
+      ];
+
+      for (const payload of cases) {
+        spy.mockResolvedValueOnce({ ok: true, context: ctx });
+        const res = await cancelInvoiceAction(SLUG, payload);
+        expect(res.success).toBe(false);
+        if (!res.success) expect(res.error.code).toBe("VALIDATION_ERROR");
+      }
+      expect(supabaseServer.createClient).not.toHaveBeenCalled();
+    });
+
+    it("calls cancel_invoice with trusted org_id and trimmed reason, revalidates routes, and maps P0076/P0072/P0024/42501/23514", async () => {
+      const ctx = await buildRealTenantContext({
+        permissions: ["invoices:cancel"],
+      });
+      vi.spyOn(authContext, "resolveTenantContext").mockResolvedValueOnce({
+        ok: true,
+        context: ctx,
+      });
+
+      const mockRpc = vi.fn().mockResolvedValue({
+        data: {
+          success: true,
+          is_replay: false,
+          invoice_id: INVOICE_ID,
+          invoice_number: "INV-20261204-0001",
+          status: "cancelled",
+          cancelled_at: "2026-12-04T15:00:00Z",
+        },
+        error: null,
+      });
+      vi.mocked(supabaseServer.createClient).mockResolvedValueOnce({
+        rpc: mockRpc,
+      } as unknown as SupabaseClient);
+
+      const res = await cancelInvoiceAction(SLUG, {
+        organizationId: "99999999-9999-4999-8999-999999999999",
+        invoiceId: INVOICE_ID,
+        reason: "  Duplicate billing request  ",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      });
+
+      expect(mockRpc).toHaveBeenCalledWith("cancel_invoice", {
+        p_org_id: ORG_ID,
+        p_invoice_id: INVOICE_ID,
+        p_reason: "Duplicate billing request",
+        p_idempotency_key: IDEMPOTENCY_KEY,
+      });
+      expect(res.success).toBe(true);
+      if (res.success) {
+        expect(res.data).toEqual({
+          success: true,
+          isReplay: false,
+          invoiceId: INVOICE_ID,
+          invoiceNumber: "INV-20261204-0001",
+          status: "cancelled",
+          cancelledAt: "2026-12-04T15:00:00Z",
+        });
+      }
+      expect(revalidatePath).toHaveBeenCalledWith(`/${SLUG}/invoices`);
+      expect(revalidatePath).toHaveBeenCalledWith(`/${SLUG}/invoices/${INVOICE_ID}`);
+
+      const errorMappings = [
+        { code: "P0076", message: "INVOICE_HAS_ACTIVE_PAYMENTS", expected: "INVOICE_HAS_ACTIVE_PAYMENTS" },
+        { code: "P0072", message: "INVOICE_IMMUTABLE_AFTER_ISSUANCE", expected: "INVOICE_IMMUTABLE_AFTER_ISSUANCE" },
+        { code: "P0070", message: "INVOICE_NOT_FOUND", expected: "INVOICE_NOT_FOUND" },
+        { code: "P0024", message: "IDEMPOTENCY_CONFLICT", expected: "IDEMPOTENCY_CONFLICT" },
+        { code: "23514", message: "INVALID_CANCELLATION_REASON", expected: "INVALID_CANCELLATION_REASON" },
+        { code: "42501", message: "INSUFFICIENT_PERMISSIONS", expected: "INSUFFICIENT_PERMISSIONS" },
+      ];
+
+      for (const tc of errorMappings) {
+        vi.spyOn(authContext, "resolveTenantContext").mockResolvedValueOnce({
+          ok: true,
+          context: ctx,
+        });
+        vi.mocked(supabaseServer.createClient).mockResolvedValueOnce({
+          rpc: vi.fn().mockResolvedValue({ data: null, error: { code: tc.code, message: tc.message } }),
+        } as unknown as SupabaseClient);
+
+        const errRes = await cancelInvoiceAction(SLUG, {
+          invoiceId: INVOICE_ID,
+          reason: "Valid reason",
+          idempotencyKey: IDEMPOTENCY_KEY,
+        });
+        expect(errRes.success).toBe(false);
+        if (!errRes.success) expect(errRes.error.code).toBe(tc.expected);
+      }
+    });
+  });
+
+  // ============================================================================
+  // 9. reverseInvoicePaymentAction (T044, FR-022)
+  // ============================================================================
+  describe("reverseInvoicePaymentAction", () => {
+    const PAYMENT_ID = "88888888-8888-4888-8888-888888888888";
+
+    it("enforces invoice_payments:reverse permission before calling RPC", async () => {
+      const noReverseCtx = await buildRealTenantContext({
+        role: "manager",
+        permissions: ["invoices:read", "invoice_payments:create"],
+      });
+      vi.spyOn(authContext, "resolveTenantContext").mockResolvedValueOnce({
+        ok: true,
+        context: noReverseCtx,
+      });
+
+      const res = await reverseInvoicePaymentAction(SLUG, {
+        paymentId: PAYMENT_ID,
+        reason: "Bounced payment",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      });
+      expect(res.success).toBe(false);
+      if (!res.success) expect(res.error.code).toBe("FORBIDDEN");
+      expect(supabaseServer.createClient).not.toHaveBeenCalled();
+    });
+
+    it("rejects malformed payload inputs with VALIDATION_ERROR", async () => {
+      const ctx = await buildRealTenantContext({
+        permissions: ["invoice_payments:reverse"],
+      });
+      const spy = vi.spyOn(authContext, "resolveTenantContext");
+
+      const cases = [
+        { paymentId: "not-a-uuid", reason: "Valid reason", idempotencyKey: IDEMPOTENCY_KEY },
+        { paymentId: PAYMENT_ID, reason: "no", idempotencyKey: IDEMPOTENCY_KEY },
+        { paymentId: PAYMENT_ID, reason: "x".repeat(256), idempotencyKey: IDEMPOTENCY_KEY },
+        { paymentId: PAYMENT_ID, reason: "Valid reason", idempotencyKey: "bad" },
+      ];
+
+      for (const tc of cases) {
+        spy.mockResolvedValueOnce({ ok: true, context: ctx });
+        const res = await reverseInvoicePaymentAction(SLUG, tc);
+        expect(res.success).toBe(false);
+        if (!res.success) expect(res.error.code).toBe("VALIDATION_ERROR");
+      }
+      expect(supabaseServer.createClient).not.toHaveBeenCalled();
+    });
+
+    it("passes trusted org_id and trimmed reason to reverse_invoice_payment RPC, revalidates parent invoice, and handles replay & errors", async () => {
+      const ctx = await buildRealTenantContext({
+        permissions: ["invoice_payments:reverse"],
+      });
+      vi.spyOn(authContext, "resolveTenantContext").mockResolvedValueOnce({
+        ok: true,
+        context: ctx,
+      });
+
+      const mockRpc = vi.fn().mockResolvedValue({
+        data: {
+          success: true,
+          is_replay: false,
+          payment_id: PAYMENT_ID,
+          payment_number: "IPAY-20261204-0001",
+          status: "reversed",
+          invoice_id: INVOICE_ID,
+          invoice_status: "partially_paid",
+          outstanding_balance: "125.0000",
+          reversed_at: "2026-12-04T15:10:00Z",
+        },
+        error: null,
+      });
+      vi.mocked(supabaseServer.createClient).mockResolvedValueOnce({
+        rpc: mockRpc,
+      } as unknown as SupabaseClient);
+
+      const res = await reverseInvoicePaymentAction(SLUG, {
+        organizationId: "99999999-9999-4999-8999-999999999999",
+        paymentId: PAYMENT_ID,
+        reason: "  Returned wire transfer  ",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      });
+
+      expect(mockRpc).toHaveBeenCalledWith("reverse_invoice_payment", {
+        p_org_id: ORG_ID,
+        p_payment_id: PAYMENT_ID,
+        p_reason: "Returned wire transfer",
+        p_idempotency_key: IDEMPOTENCY_KEY,
+      });
+      expect(res.success).toBe(true);
+      if (res.success) {
+        expect(res.data).toEqual({
+          success: true,
+          isReplay: false,
+          paymentId: PAYMENT_ID,
+          paymentNumber: "IPAY-20261204-0001",
+          status: "reversed",
+          invoiceId: INVOICE_ID,
+          invoiceStatus: "partially_paid",
+          outstandingBalance: 125,
+          reversedAt: "2026-12-04T15:10:00Z",
+        });
+      }
+      expect(revalidatePath).toHaveBeenCalledWith(`/${SLUG}/invoices`);
+      expect(revalidatePath).toHaveBeenCalledWith(`/${SLUG}/invoices/${INVOICE_ID}`);
+      expect(revalidatePath).toHaveBeenCalledWith(`/${SLUG}/invoices/${INVOICE_ID}/edit`);
+
+      // Replay check + P0078 / P0077 / P0024 mapping
+      const errCases = [
+        { code: "P0077", message: "INVOICE_PAYMENT_NOT_FOUND", expected: "INVOICE_PAYMENT_NOT_FOUND" },
+        { code: "P0078", message: "INVOICE_PAYMENT_ALREADY_REVERSED", expected: "INVOICE_PAYMENT_ALREADY_REVERSED" },
+        { code: "P0072", message: "INVOICE_IMMUTABLE_AFTER_ISSUANCE", expected: "INVOICE_IMMUTABLE_AFTER_ISSUANCE" },
+        { code: "P0024", message: "IDEMPOTENCY_CONFLICT", expected: "IDEMPOTENCY_CONFLICT" },
+        { code: "23514", message: "INVALID_REVERSAL_REASON", expected: "INVALID_REVERSAL_REASON" },
+        { code: "42501", message: "INSUFFICIENT_PERMISSIONS", expected: "INSUFFICIENT_PERMISSIONS" },
+      ];
+
+      for (const tc of errCases) {
+        vi.spyOn(authContext, "resolveTenantContext").mockResolvedValueOnce({
+          ok: true,
+          context: ctx,
+        });
+        vi.mocked(supabaseServer.createClient).mockResolvedValueOnce({
+          rpc: vi.fn().mockResolvedValue({ data: null, error: { code: tc.code, message: tc.message } }),
+        } as unknown as SupabaseClient);
+
+        const errRes = await reverseInvoicePaymentAction(SLUG, {
+          paymentId: PAYMENT_ID,
+          reason: "Valid reversal reason",
+          idempotencyKey: IDEMPOTENCY_KEY,
+        });
+        expect(errRes.success).toBe(false);
+        if (!errRes.success) expect(errRes.error.code).toBe(tc.expected);
+      }
+
+      vi.spyOn(authContext, "resolveTenantContext").mockResolvedValueOnce({
+        ok: true,
+        context: ctx,
+      });
+      vi.mocked(supabaseServer.createClient).mockResolvedValueOnce({
+        rpc: vi.fn().mockResolvedValue({
+          data: {
+            success: true,
+            is_replay: true,
+            payment_id: PAYMENT_ID,
+            payment_number: "IPAY-20261204-0001",
+            status: "reversed",
+            invoice_id: INVOICE_ID,
+            invoice_status: "issued",
+            outstanding_balance: "200.0000",
+            reversed_at: "2026-12-04T15:10:00Z",
+          },
+          error: null,
+        }),
+      } as unknown as SupabaseClient);
+
+      const replayRes = await reverseInvoicePaymentAction(SLUG, {
+        paymentId: PAYMENT_ID,
+        reason: "Returned wire transfer",
+        idempotencyKey: IDEMPOTENCY_KEY,
+      });
+      expect(replayRes.success).toBe(true);
+      if (replayRes.success) {
+        expect(replayRes.data.isReplay).toBe(true);
+        expect(replayRes.data.invoiceStatus).toBe("issued");
+        expect(replayRes.data.outstandingBalance).toBe(200);
       }
     });
   });

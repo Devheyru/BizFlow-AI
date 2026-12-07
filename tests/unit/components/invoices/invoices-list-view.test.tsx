@@ -61,7 +61,7 @@ describe("InvoicesListView Component Unit Tests (T034, US1)", () => {
     totalPages: 1,
   };
 
-  it("renders status filter tabs without Phase 4 Overdue quick-filter or Phase 8 KPI cards", () => {
+  it("renders status filter tabs including the Phase 5 Overdue tab and excludes Phase 8 KPI cards", () => {
     render(
       <InvoicesListView
         slug="acme"
@@ -72,13 +72,46 @@ describe("InvoicesListView Component Unit Tests (T034, US1)", () => {
       />
     );
 
-    expect(screen.getByRole("tab", { name: "All" })).toBeDefined();
+    expect(screen.getByRole("tab", { name: "All" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("tab", { name: "Draft" })).toBeDefined();
     expect(screen.getByRole("tab", { name: "Issued" })).toBeDefined();
     expect(screen.getByRole("tab", { name: "Partially Paid" })).toBeDefined();
     expect(screen.getByRole("tab", { name: "Paid" })).toBeDefined();
+    expect(screen.getByRole("tab", { name: "Overdue" }).getAttribute("aria-selected")).toBe("false");
     expect(screen.getByRole("tab", { name: "Cancelled" })).toBeDefined();
-    expect(screen.queryByRole("tab", { name: /Overdue/i })).toBeNull();
+  });
+
+  it("activates Overdue tab when overdueOnly=true is active and updates URL query cleanly on click", () => {
+    mockSearchParams = new URLSearchParams("overdueOnly=true");
+    const { rerender } = render(
+      <InvoicesListView
+        slug="acme"
+        initialData={sampleList}
+        currency="USD"
+        canCreate={true}
+        canUpdate={true}
+      />
+    );
+
+    expect(screen.getByRole("tab", { name: "Overdue" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: "All" }).getAttribute("aria-selected")).toBe("false");
+
+    fireEvent.click(screen.getByRole("tab", { name: "All" }));
+    expect(mockPush).toHaveBeenLastCalledWith("/acme/invoices");
+
+    mockSearchParams = new URLSearchParams("page=2");
+    rerender(
+      <InvoicesListView
+        slug="acme"
+        initialData={sampleList}
+        currency="USD"
+        canCreate={true}
+        canUpdate={true}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Overdue" }));
+    expect(mockPush).toHaveBeenLastCalledWith("/acme/invoices?overdueOnly=true");
   });
 
   it("displays draft and issued invoice rows with Overdue badge and New Invoice CTA gated by canCreate", () => {
