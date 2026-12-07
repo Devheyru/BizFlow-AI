@@ -40,9 +40,11 @@ export default async function InvoiceDetailPage({ params }: InvoiceDetailPagePro
 
   const canUpdate = hasPermission(context, "invoices:update");
   const canIssue = hasPermission(context, "invoices:issue");
+  const canCancel = hasPermission(context, "invoices:cancel");
   const canViewCustomer = hasPermission(context, "customers:read");
   const canViewPayments = hasPermission(context, "invoice_payments:read");
   const canRecordPayment = hasPermission(context, "invoice_payments:create");
+  const canReversePayment = hasPermission(context, "invoice_payments:reverse");
   const defaultPaymentDate = getOrgLocalDateString(context.organization.timezone);
 
   const sanitizedDetail = canViewPayments
@@ -87,9 +89,11 @@ export default async function InvoiceDetailPage({ params }: InvoiceDetailPagePro
         auditEvents={auditEvents}
         canUpdate={canUpdate}
         canIssue={canIssue}
+        canCancel={canCancel}
         canViewCustomer={canViewCustomer}
         canViewPayments={canViewPayments}
         canRecordPayment={canRecordPayment}
+        canReversePayment={canReversePayment}
         defaultPaymentDate={defaultPaymentDate}
       />
     </div>

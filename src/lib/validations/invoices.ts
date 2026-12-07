@@ -33,8 +33,12 @@ export {
   assertAmountCurrencyPrecision,
   recordInvoicePaymentSchema,
   recordInvoicePaymentSchemaForCurrency,
+  cancelInvoiceSchema,
+  reverseInvoicePaymentSchema,
+  type CancelInvoiceInput,
   type CreateInvoiceInput,
   type RecordInvoicePaymentInput,
+  type ReverseInvoicePaymentInput,
   type UpdateInvoiceInput,
 } from "./invoice-schemas";
 
@@ -242,22 +246,6 @@ export const issueInvoiceSchema = z.object({
 
 export type IssueInvoiceInput = z.infer<typeof issueInvoiceSchema>;
 
-export const cancelInvoiceSchema = z.object({
-  invoiceId: z
-    .string({ required_error: "Invoice ID is required" })
-    .uuid({ message: "Invalid invoice ID format" }),
-  reason: z
-    .string({ required_error: "Cancellation reason is required" })
-    .trim()
-    .min(3, { message: "Cancellation reason must be at least 3 characters" })
-    .max(255, { message: "Cancellation reason cannot exceed 255 characters" }),
-  idempotencyKey: z
-    .string({ required_error: "Idempotency key is required" })
-    .uuid({ message: "Idempotency key must be a valid UUID" }),
-});
-
-export type CancelInvoiceInput = z.infer<typeof cancelInvoiceSchema>;
-
 /**
  * Validates invoice payment payload strictly against trusted tenant organization context (`id` + `currency`),
  * ignoring any client-supplied `currency` or `organizationId`.
@@ -274,22 +262,6 @@ export function validateRecordInvoicePaymentWithOrganization(
     recordInvoicePaymentSchemaForCurrency
   );
 }
-
-export const reverseInvoicePaymentSchema = z.object({
-  paymentId: z
-    .string({ required_error: "Payment ID is required" })
-    .uuid({ message: "Invalid payment ID format" }),
-  reason: z
-    .string({ required_error: "Reversal reason is required" })
-    .trim()
-    .min(3, { message: "Reversal reason must be at least 3 characters" })
-    .max(255, { message: "Reversal reason cannot exceed 255 characters" }),
-  idempotencyKey: z
-    .string({ required_error: "Idempotency key is required" })
-    .uuid({ message: "Idempotency key must be a valid UUID" }),
-});
-
-export type ReverseInvoicePaymentInput = z.infer<typeof reverseInvoicePaymentSchema>;
 
 export const invoiceListQuerySchema = z
   .object({

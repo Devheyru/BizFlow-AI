@@ -41,12 +41,13 @@ export interface InvoicesListViewProps {
   errorMessage?: string | null;
 }
 
-const STATUS_FILTERS: Array<{ value: "all" | InvoiceStatus; label: string }> = [
+const STATUS_FILTERS: Array<{ value: "all" | InvoiceStatus | "overdue"; label: string }> = [
   { value: "all", label: "All" },
   { value: "draft", label: "Draft" },
   { value: "issued", label: "Issued" },
   { value: "partially_paid", label: "Partially Paid" },
   { value: "paid", label: "Paid" },
+  { value: "overdue", label: "Overdue" },
   { value: "cancelled", label: "Cancelled" },
 ];
 
@@ -277,7 +278,12 @@ export function InvoicesListView({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Invoice status filter">
             {STATUS_FILTERS.map((tab) => {
-              const active = statusFilter === tab.value;
+              const active =
+                tab.value === "overdue"
+                  ? statusFilter === "all" && overdueOnly
+                  : tab.value === "all"
+                    ? statusFilter === "all" && !overdueOnly
+                    : statusFilter === tab.value;
               return (
                 <button
                   key={tab.value}
@@ -286,12 +292,21 @@ export function InvoicesListView({
                   aria-selected={active}
                   disabled={isPending}
                   onClick={() => {
+                    if (tab.value === "overdue") {
+                      setStatusFilter("all");
+                      setOverdueOnly(true);
+                      applyFilters({ status: "all", overdueOnly: true, page: 1 });
+                      return;
+                    }
                     setStatusFilter(tab.value);
-                    applyFilters({ status: tab.value, page: 1 });
+                    setOverdueOnly(false);
+                    applyFilters({ status: tab.value, overdueOnly: false, page: 1 });
                   }}
                   className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                     active
-                      ? "bg-blue-600 text-white shadow-sm"
+                      ? tab.value === "overdue"
+                        ? "bg-red-600 text-white shadow-sm"
+                        : "bg-blue-600 text-white shadow-sm"
                       : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
                   }`}
                 >
@@ -566,7 +581,13 @@ export function InvoicesListView({
                         <td className="px-6 py-3.5 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
                           {formatCalendarDate(item.issueDate)}
                         </td>
-                        <td className="px-6 py-3.5 text-xs text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                        <td
+                          className={`px-6 py-3.5 text-xs whitespace-nowrap ${
+                            item.isOverdue
+                              ? "font-medium text-red-600 dark:text-red-400"
+                              : "text-gray-500 dark:text-gray-400"
+                          }`}
+                        >
                           {formatCalendarDate(item.dueDate)}
                         </td>
                         <td className="px-6 py-3.5 whitespace-nowrap">
@@ -653,7 +674,15 @@ export function InvoicesListView({
                       </div>
                     </div>
                     <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
-                      <span>Due {formatCalendarDate(item.dueDate)}</span>
+                      <span
+                        className={
+                          item.isOverdue
+                            ? "font-medium text-red-600 dark:text-red-400"
+                            : undefined
+                        }
+                      >
+                        Due {formatCalendarDate(item.dueDate)}
+                      </span>
                       <span className="font-semibold text-gray-900 dark:text-gray-100">
                         {formatCurrency(item.totalAmount, rowCurrency)}
                       </span>

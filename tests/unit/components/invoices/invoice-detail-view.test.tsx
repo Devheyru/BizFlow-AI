@@ -19,6 +19,8 @@ vi.mock("@/actions/invoice-actions", () => ({
   deleteDraftInvoiceAction: vi.fn(),
   issueInvoiceAction: vi.fn(),
   recordInvoicePaymentAction: vi.fn(),
+  cancelInvoiceAction: vi.fn(),
+  reverseInvoicePaymentAction: vi.fn(),
 }));
 
 describe("InvoiceDetailView Component Unit Tests (T037, US1)", () => {
@@ -418,5 +420,237 @@ describe("InvoiceDetailView Component Unit Tests (T037, US1)", () => {
     );
     expect(screen.queryByText("IPAY-SECRET-9999")).toBeNull();
     expect(screen.getByText(/invoice_payments:read/i)).toBeDefined();
+  });
+
+  it("renders Cancel Invoice for issued invoices when canCancel=true, blocks active payments, and cancels unpaid issued invoices", async () => {
+    const unpaidIssuedDetail: InvoiceDetail = {
+      ...draftDetail,
+      invoice: {
+        ...draftDetail.invoice,
+        status: "issued",
+        invoiceNumber: "INV-20261204-0001",
+        issuedAt: "2026-12-04T08:00:00Z",
+        paidAmount: 0,
+        outstandingBalance: 218.5,
+      },
+    };
+
+    const { rerender } = render(
+      <InvoiceDetailView
+        slug="acme"
+        detail={unpaidIssuedDetail}
+        auditEvents={[]}
+        canUpdate={false}
+        canIssue={false}
+        canCancel={false}
+        canViewCustomer={false}
+      />
+    );
+    expect(screen.queryByRole("button", { name: /Cancel Invoice/i })).toBeNull();
+
+    // Partially paid with canCancel=true -> opens dialog showing active-payment block notice
+    rerender(
+      <InvoiceDetailView
+        slug="acme"
+        detail={{
+          ...unpaidIssuedDetail,
+          invoice: {
+            ...unpaidIssuedDetail.invoice,
+            status: "partially_paid",
+            paidAmount: 100,
+            outstandingBalance: 118.5,
+          },
+        }}
+        auditEvents={[]}
+        canUpdate={false}
+        canIssue={false}
+        canCancel={true}
+        canViewCustomer={false}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Cancel Invoice/i }));
+    const blockedDialog = screen.getByRole("dialog");
+    expect(blockedDialog.textContent).toContain("Cannot Cancel Invoice with Active Payments");
+    expect(
+      within(blockedDialog).getByRole("button", { name: /Confirm Cancellation/i })
+    ).toHaveProperty("disabled", true);
+    fireEvent.click(within(blockedDialog).getByRole("button", { name: /^Close$/i }));
+
+    // Unpaid issued with canCancel=true -> confirms cancellation and refreshes
+    rerender(
+      <InvoiceDetailView
+        slug="acme"
+        detail={unpaidIssuedDetail}
+        auditEvents={[]}
+        canUpdate={false}
+        canIssue={false}
+        canCancel={true}
+        canViewCustomer={false}
+      />
+    );
+
+    vi.mocked(invoiceActions.cancelInvoiceAction).mockResolvedValueOnce({
+      success: true,
+      data: {
+        success: true,
+        isReplay: false,
+        invoiceId: unpaidIssuedDetail.invoice.id,
+        invoiceNumber: "INV-20261204-0001",
+        status: "cancelled",
+        cancelledAt: "2026-12-04T15:00:00Z",
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Cancel Invoice/i }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText(/Cancellation Reason/i), {
+      target: { value: "Customer cancelled quote" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: /Confirm Cancellation/i }));
+
+    await waitFor(() => {
+      expect(invoiceActions.cancelInvoiceAction).toHaveBeenCalledWith(
+        "acme",
+        expect.objectContaining({
+          invoiceId: unpaidIssuedDetail.invoice.id,
+          reason: "Customer cancelled quote",
+        })
+      );
+      expect(mockRefresh).toHaveBeenCalled();
+    });
+    expect(screen.getByText(/cancelled successfully/i)).toBeDefined();
+  });
+
+  it("renders per-payment Reverse trigger when canReversePayment=true, preserves reversed metadata, and displays cancelled banner", async () => {
+    const partialDetailWithPayments: InvoiceDetail = {
+      ...draftDetail,
+      invoice: {
+        ...draftDetail.invoice,
+        status: "partially_paid",
+        invoiceNumber: "INV-20261204-0002",
+        issuedAt: "2026-12-04T08:00:00Z",
+        totalAmount: 200,
+        paidAmount: 75,
+        outstandingBalance: 125,
+      },
+      payments: [
+        {
+          id: "77777777-7777-4777-8777-777777777771",
+          paymentNumber: "IPAY-20261204-0001",
+          paymentMethod: "card",
+          amount: 75,
+          balanceAfterPayment: 125,
+          paymentDate: "2026-12-04",
+          referenceNo: "CARD-1",
+          notes: null,
+          status: "recorded",
+          reversedAt: null,
+          reversedBy: null,
+          reversalReason: null,
+          createdBy: "u1",
+          createdAt: "2026-12-04T09:00:00Z",
+        },
+        {
+          id: "77777777-7777-4777-8777-777777777770",
+          paymentNumber: "IPAY-20261204-0000",
+          paymentMethod: "cash",
+          amount: 50,
+          balanceAfterPayment: 150,
+          paymentDate: "2026-12-04",
+          referenceNo: null,
+          notes: null,
+          status: "reversed",
+          reversedAt: "2026-12-04T09:05:00Z",
+          reversedBy: "u1",
+          reversalReason: "Entered wrong customer",
+          createdBy: "u1",
+          createdAt: "2026-12-04T08:30:00Z",
+        },
+      ],
+    };
+
+    const { rerender } = render(
+      <InvoiceDetailView
+        slug="acme"
+        detail={partialDetailWithPayments}
+        auditEvents={[]}
+        canUpdate={false}
+        canIssue={false}
+        canViewCustomer={false}
+        canViewPayments={true}
+        canReversePayment={true}
+      />
+    );
+
+    // Reversed row preserves historical amount & balanceAfterPayment + shows reversalReason without a Reverse button
+    expect(screen.getAllByText(/Entered wrong customer/i).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Reverse payment IPAY-20261204-0000" })).toBeNull();
+
+    // Recorded row exposes Reverse trigger
+    vi.mocked(invoiceActions.reverseInvoicePaymentAction).mockResolvedValueOnce({
+      success: true,
+      data: {
+        success: true,
+        isReplay: false,
+        paymentId: "77777777-7777-4777-8777-777777777771",
+        paymentNumber: "IPAY-20261204-0001",
+        status: "reversed",
+        invoiceId: partialDetailWithPayments.invoice.id,
+        invoiceStatus: "issued",
+        outstandingBalance: 200,
+        reversedAt: "2026-12-04T15:30:00Z",
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Reverse payment IPAY-20261204-0001" }));
+    const revDialog = screen.getByRole("dialog");
+    expect(revDialog.textContent).toContain("Internal Billing-Ledger Correction Only");
+
+    fireEvent.change(within(revDialog).getByLabelText(/Reversal Reason/i), {
+      target: { value: "Chargeback disputed" },
+    });
+    fireEvent.click(within(revDialog).getByRole("button", { name: /Confirm Reversal/i }));
+
+    await waitFor(() => {
+      expect(invoiceActions.reverseInvoicePaymentAction).toHaveBeenCalledWith(
+        "acme",
+        expect.objectContaining({
+          paymentId: "77777777-7777-4777-8777-777777777771",
+          reason: "Chargeback disputed",
+        })
+      );
+      expect(mockRefresh).toHaveBeenCalled();
+    });
+    expect(screen.getByText(/internal billing-ledger correction only/i)).toBeDefined();
+
+    // Cancelled invoice renders cancellation banner & hides Cancel Invoice / Record Payment / Reverse
+    rerender(
+      <InvoiceDetailView
+        slug="acme"
+        detail={{
+          ...partialDetailWithPayments,
+          invoice: {
+            ...partialDetailWithPayments.invoice,
+            status: "cancelled",
+            cancelledAt: "2026-12-04T16:00:00Z",
+            cancellationReason: "Voided per agreement",
+          },
+        }}
+        auditEvents={[]}
+        canUpdate={true}
+        canIssue={true}
+        canCancel={true}
+        canViewCustomer={false}
+        canViewPayments={true}
+        canRecordPayment={true}
+        canReversePayment={true}
+      />
+    );
+
+    expect(screen.getByText(/Voided per agreement/i)).toBeDefined();
+    expect(screen.queryByRole("button", { name: /Cancel Invoice/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Record Payment/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Reverse payment/i })).toBeNull();
   });
 });

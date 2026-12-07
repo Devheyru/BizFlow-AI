@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  Ban,
   Calendar,
   CheckCircle2,
   Clock,
@@ -14,6 +15,7 @@ import {
   History,
   Loader2,
   Lock,
+  RotateCcw,
   Send,
   ShieldCheck,
   Trash2,
@@ -26,7 +28,9 @@ import {
   deleteDraftInvoiceAction,
   issueInvoiceAction,
 } from "@/actions/invoice-actions";
+import { CancelInvoiceDialog } from "@/components/invoices/cancel-invoice-dialog";
 import { InvoicePaymentModal } from "@/components/invoices/invoice-payment-modal";
+import { ReversePaymentDialog } from "@/components/invoices/reverse-payment-dialog";
 import { formatCurrency } from "@/lib/inventory/formatters";
 import { getOrgLocalDateString } from "@/lib/invoices/financial-calc";
 import {
@@ -36,10 +40,13 @@ import {
   OVERDUE_BADGE_CLASS,
 } from "@/lib/invoices/formatters";
 import type {
+  CancelInvoiceResult,
   InvoiceDetail,
   InvoicePaymentMethod,
+  InvoicePaymentRecord,
   InvoicePaymentStatus,
   RecordInvoicePaymentResult,
+  ReverseInvoicePaymentResult,
 } from "@/types/invoices";
 
 export interface InvoiceAuditEventItem {
@@ -56,9 +63,11 @@ export interface InvoiceDetailViewProps {
   auditEvents: InvoiceAuditEventItem[];
   canUpdate: boolean;
   canIssue: boolean;
+  canCancel?: boolean;
   canViewCustomer: boolean;
   canViewPayments?: boolean;
   canRecordPayment?: boolean;
+  canReversePayment?: boolean;
   defaultPaymentDate?: string;
   paymentsLoading?: boolean;
   paymentsError?: string | null;
@@ -135,9 +144,11 @@ export function InvoiceDetailView({
   auditEvents,
   canUpdate,
   canIssue,
+  canCancel = false,
   canViewCustomer,
   canViewPayments = false,
   canRecordPayment = false,
+  canReversePayment = false,
   defaultPaymentDate,
   paymentsLoading = false,
   paymentsError = null,
@@ -154,12 +165,21 @@ export function InvoiceDetailView({
   const issueIdempotencyKeyRef = useRef<string>(generateClientUuid());
   const [confirmMode, setConfirmMode] = useState<"issue" | "delete" | null>(null);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [isCancelDialogOpen, setIsCancelDialogOpen] = useState(false);
+  const [reversingPayment, setReversingPayment] = useState<InvoicePaymentRecord | null>(null);
   const [paymentNotice, setPaymentNotice] = useState<string | null>(null);
   const [isMutating, setIsMutating] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const isDraft = invoice.status === "draft";
+  const isCancelled = invoice.status === "cancelled";
   const isPayable = invoice.status === "issued" || invoice.status === "partially_paid";
+  const hasActivePayments =
+    invoice.paidAmount > 0 || payments.some((p) => p.status === "recorded");
+  const canOpenCancel =
+    canCancel && (invoice.status === "issued" || invoice.status === "partially_paid");
+  const showReverseColumn =
+    canReversePayment && !isCancelled && payments.some((p) => p.status === "recorded");
   const statusMeta = getInvoiceStatusBadge(invoice.status);
   const currency = invoice.currency;
   const resolvedDefaultPaymentDate =
@@ -171,6 +191,30 @@ export function InvoiceDetailView({
       result.isReplay
         ? `Payment ${result.paymentNumber} already recorded (idempotent replay).`
         : `Payment ${result.paymentNumber} recorded successfully.`
+    );
+    startRefreshTransition(() => {
+      router.refresh();
+    });
+  }
+
+  function handleCancelSuccess(result: CancelInvoiceResult) {
+    setActionError(null);
+    setPaymentNotice(
+      result.isReplay
+        ? `Invoice ${result.invoiceNumber ?? ""} cancellation already recorded (idempotent replay).`
+        : `Invoice ${result.invoiceNumber ?? ""} cancelled successfully.`
+    );
+    startRefreshTransition(() => {
+      router.refresh();
+    });
+  }
+
+  function handleReverseSuccess(result: ReverseInvoicePaymentResult) {
+    setActionError(null);
+    setPaymentNotice(
+      result.isReplay
+        ? `Payment ${result.paymentNumber} reversal already recorded (idempotent replay; internal billing-ledger correction only).`
+        : `Payment ${result.paymentNumber} reversed (internal billing-ledger correction only). Invoice balance updated.`
     );
     startRefreshTransition(() => {
       router.refresh();
@@ -249,8 +293,10 @@ export function InvoiceDetailView({
           </div>
         </div>
 
-        {/* Strict P0 Draft-Only Actions & Payable Collection Action */}
-        {((isDraft && (canUpdate || canIssue)) || (isPayable && canRecordPayment)) && (
+        {/* Strict P0 Draft-Only Actions, Collection & Cancellation Actions */}
+        {((isDraft && (canUpdate || canIssue)) ||
+          (isPayable && canRecordPayment) ||
+          canOpenCancel) && (
           <div className="flex flex-wrap items-center gap-2">
             {isDraft && canUpdate && (
               <Link href={`/${slug}/invoices/${invoice.id}/edit`}>
@@ -285,6 +331,21 @@ export function InvoiceDetailView({
               >
                 <Send className="h-4 w-4 mr-1.5" />
                 Issue Invoice
+              </Button>
+            )}
+            {canOpenCancel && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setActionError(null);
+                  setPaymentNotice(null);
+                  setIsCancelDialogOpen(true);
+                }}
+                className="text-red-600 border-red-200 hover:bg-red-50 dark:text-red-400 dark:border-red-900/50 dark:hover:bg-red-950/30"
+              >
+                <Ban className="h-4 w-4 mr-1.5" />
+                Cancel Invoice
               </Button>
             )}
             {isPayable && canRecordPayment && (
@@ -337,15 +398,36 @@ export function InvoiceDetailView({
         </div>
       )}
 
-      {/* Immutability Notice for Issued Invoices */}
-      {!isDraft && (
-        <div className="rounded-lg border border-blue-200 bg-blue-50/70 px-4 py-3 text-xs sm:text-sm text-blue-800 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-200 flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4 shrink-0" />
-          <span>
-            This document has been finalized ({statusMeta.label}) and is immutable. Customer
-            and tax snapshots reflect the values at issuance.
-          </span>
+      {/* Immutability / Cancellation Notice for Finalized Invoices */}
+      {isCancelled ? (
+        <div
+          role="status"
+          className="rounded-lg border border-red-200 bg-red-50/80 px-4 py-3 text-xs sm:text-sm text-red-900 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-200 flex items-start gap-2.5"
+        >
+          <Ban className="h-4 w-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
+          <div className="space-y-0.5">
+            <p className="font-semibold">
+              Invoice Cancelled
+              {invoice.cancelledAt ? ` on ${formatDateTime(invoice.cancelledAt)}` : ""}
+            </p>
+            {invoice.cancellationReason && (
+              <p>
+                Cancellation reason:{" "}
+                <span className="font-medium">{invoice.cancellationReason}</span>
+              </p>
+            )}
+          </div>
         </div>
+      ) : (
+        !isDraft && (
+          <div className="rounded-lg border border-blue-200 bg-blue-50/70 px-4 py-3 text-xs sm:text-sm text-blue-800 dark:border-blue-900/40 dark:bg-blue-950/20 dark:text-blue-200 flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 shrink-0" />
+            <span>
+              This document has been finalized ({statusMeta.label}) and is immutable. Customer
+              and tax snapshots reflect the values at issuance.
+            </span>
+          </div>
+        )
       )}
 
       {/* Metadata Cards Grid */}
@@ -749,15 +831,33 @@ export function InvoiceDetailView({
                       <th className="px-5 py-3 text-right font-medium text-gray-500 dark:text-zinc-400">
                         Balance After Payment
                       </th>
+                      {showReverseColumn && (
+                        <th className="px-5 py-3 text-right font-medium text-gray-500 dark:text-zinc-400">
+                          Actions
+                        </th>
+                      )}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 dark:divide-zinc-800">
                     {payments.map((payment) => {
                       const pBadge = getPaymentStatusBadge(payment.status);
+                      const isReversed = payment.status === "reversed";
                       return (
-                        <tr key={payment.id}>
+                        <tr
+                          key={payment.id}
+                          className={
+                            isReversed
+                              ? "bg-red-50/30 dark:bg-red-950/10"
+                              : undefined
+                          }
+                        >
                           <td className="px-5 py-3 font-mono text-xs font-semibold text-gray-900 dark:text-zinc-100 whitespace-nowrap">
-                            {payment.paymentNumber}
+                            <div>{payment.paymentNumber}</div>
+                            {isReversed && payment.reversalReason && (
+                              <div className="font-sans font-normal text-[11px] text-red-700 dark:text-red-300 mt-0.5 max-w-xs truncate" title={payment.reversalReason}>
+                                Reversed: {payment.reversalReason}
+                              </div>
+                            )}
                           </td>
                           <td className="px-4 py-3 text-gray-600 dark:text-zinc-400 whitespace-nowrap">
                             {formatCalendarDate(payment.paymentDate)}
@@ -775,12 +875,39 @@ export function InvoiceDetailView({
                               {pBadge.label}
                             </span>
                           </td>
-                          <td className="px-4 py-3 text-right tabular-nums font-medium text-gray-900 dark:text-zinc-100 whitespace-nowrap">
+                          <td
+                            className={`px-4 py-3 text-right tabular-nums font-medium whitespace-nowrap ${
+                              isReversed
+                                ? "line-through text-gray-400 dark:text-zinc-500"
+                                : "text-gray-900 dark:text-zinc-100"
+                            }`}
+                          >
                             {formatCurrency(payment.amount, currency)}
                           </td>
                           <td className="px-5 py-3 text-right tabular-nums font-semibold text-gray-900 dark:text-zinc-100 whitespace-nowrap">
                             {formatCurrency(payment.balanceAfterPayment, currency)}
                           </td>
+                          {showReverseColumn && (
+                            <td className="px-5 py-3 text-right whitespace-nowrap">
+                              {payment.status === "recorded" ? (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  aria-label={`Reverse payment ${payment.paymentNumber}`}
+                                  onClick={() => setReversingPayment(payment)}
+                                  className="h-7 px-2.5 text-xs text-amber-700 border-amber-200 hover:bg-amber-50 dark:text-amber-300 dark:border-amber-900/60 dark:hover:bg-amber-950/30"
+                                >
+                                  <RotateCcw className="h-3 w-3 mr-1" />
+                                  Reverse
+                                </Button>
+                              ) : (
+                                <span className="text-xs text-gray-400 dark:text-zinc-500">
+                                  Reversed
+                                </span>
+                              )}
+                            </td>
+                          )}
                         </tr>
                       );
                     })}
@@ -792,8 +919,14 @@ export function InvoiceDetailView({
               <div className="md:hidden divide-y divide-gray-200 dark:divide-zinc-800">
                 {payments.map((payment) => {
                   const pBadge = getPaymentStatusBadge(payment.status);
+                  const isReversed = payment.status === "reversed";
                   return (
-                    <div key={payment.id} className="p-4 space-y-2 text-sm">
+                    <div
+                      key={payment.id}
+                      className={`p-4 space-y-2 text-sm ${
+                        isReversed ? "bg-red-50/30 dark:bg-red-950/10" : ""
+                      }`}
+                    >
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <p className="font-mono text-xs font-semibold text-gray-900 dark:text-zinc-100">
@@ -815,10 +948,21 @@ export function InvoiceDetailView({
                           Ref: {payment.referenceNo}
                         </p>
                       )}
+                      {isReversed && payment.reversalReason && (
+                        <p className="text-xs text-red-700 dark:text-red-300">
+                          Reversal reason: {payment.reversalReason}
+                        </p>
+                      )}
                       <div className="flex items-center justify-between pt-1 text-xs">
                         <span className="text-gray-600 dark:text-zinc-400">
                           Paid:{" "}
-                          <strong className="text-gray-900 dark:text-zinc-100 tabular-nums">
+                          <strong
+                            className={`tabular-nums ${
+                              isReversed
+                                ? "line-through text-gray-400 dark:text-zinc-500"
+                                : "text-gray-900 dark:text-zinc-100"
+                            }`}
+                          >
                             {formatCurrency(payment.amount, currency)}
                           </strong>
                         </span>
@@ -829,6 +973,21 @@ export function InvoiceDetailView({
                           </strong>
                         </span>
                       </div>
+                      {canReversePayment && !isCancelled && payment.status === "recorded" && (
+                        <div className="pt-1 flex justify-end">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            aria-label={`Reverse payment ${payment.paymentNumber} (mobile)`}
+                            onClick={() => setReversingPayment(payment)}
+                            className="h-7 px-2.5 text-xs text-amber-700 border-amber-200 hover:bg-amber-50 dark:text-amber-300 dark:border-amber-900/60 dark:hover:bg-amber-950/30"
+                          >
+                            <RotateCcw className="h-3 w-3 mr-1" />
+                            Reverse
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -872,28 +1031,39 @@ export function InvoiceDetailView({
 
         {auditEvents.length > 0 ? (
           <ul className="divide-y divide-gray-100 dark:divide-zinc-800 text-sm">
-            {auditEvents.map((ev) => (
-              <li
-                key={ev.id}
-                className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1"
-              >
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-blue-500 shrink-0" />
-                  <span className="font-medium text-gray-900 dark:text-zinc-100">
-                    {formatAuditEventLabel(ev.eventType)}
-                  </span>
-                  {ev.actorName && (
-                    <span className="text-xs text-gray-500 dark:text-zinc-400">
-                      by {ev.actorName}
+            {auditEvents.map((ev) => {
+              const reasonMeta =
+                typeof ev.metadata.reason === "string" && ev.metadata.reason.trim().length > 0
+                  ? ev.metadata.reason.trim()
+                  : null;
+              return (
+                <li
+                  key={ev.id}
+                  className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-blue-500 shrink-0" />
+                    <span className="font-medium text-gray-900 dark:text-zinc-100">
+                      {formatAuditEventLabel(ev.eventType)}
                     </span>
-                  )}
-                </div>
-                <span className="text-xs text-gray-500 dark:text-zinc-400 flex items-center gap-1">
-                  <Clock className="h-3.5 w-3.5" />
-                  {formatDateTime(ev.createdAt)}
-                </span>
-              </li>
-            ))}
+                    {ev.actorName && (
+                      <span className="text-xs text-gray-500 dark:text-zinc-400">
+                        by {ev.actorName}
+                      </span>
+                    )}
+                    {reasonMeta && (
+                      <span className="text-xs text-gray-500 dark:text-zinc-400">
+                        — {reasonMeta}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-xs text-gray-500 dark:text-zinc-400 flex items-center gap-1">
+                    <Clock className="h-3.5 w-3.5" />
+                    {formatDateTime(ev.createdAt)}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <p className="text-xs text-gray-500 dark:text-zinc-400">
@@ -1016,6 +1186,34 @@ export function InvoiceDetailView({
           outstandingBalance={invoice.outstandingBalance}
           defaultPaymentDate={resolvedDefaultPaymentDate}
           onSuccess={handlePaymentSuccess}
+        />
+      )}
+
+      {/* Cancel Issued Invoice Modal (T045) */}
+      {canOpenCancel && (
+        <CancelInvoiceDialog
+          isOpen={isCancelDialogOpen}
+          onClose={() => setIsCancelDialogOpen(false)}
+          slug={slug}
+          invoiceId={invoice.id}
+          invoiceNumber={invoice.invoiceNumber}
+          hasActivePayments={hasActivePayments}
+          paidAmount={invoice.paidAmount}
+          currency={currency}
+          onSuccess={handleCancelSuccess}
+        />
+      )}
+
+      {/* Reverse Payment Modal (T046) */}
+      {canReversePayment && !isCancelled && (
+        <ReversePaymentDialog
+          isOpen={reversingPayment !== null}
+          onClose={() => setReversingPayment(null)}
+          slug={slug}
+          payment={reversingPayment}
+          invoiceNumber={invoice.invoiceNumber}
+          currency={currency}
+          onSuccess={handleReverseSuccess}
         />
       )}
     </div>

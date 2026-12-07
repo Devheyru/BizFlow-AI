@@ -123,10 +123,10 @@
 
 **Independent Test**: Create an issued invoice with `due_date < org_today` (`is_overdue = true`), record a payment, confirm cancellation fails (`P0076`), reverse payment (`is_replay = true` on retry, `P0078` on new key against reversed row, zero refund disbursement), and cancel invoice cleanly.
 
-- [ ] T044 [US3] Implement `cancelInvoiceAction` and `reverseInvoicePaymentAction` in `src/actions/invoice-actions.ts` (sequential after `T041`)
-- [ ] T045 [P] [US3] Build Cancel Invoice confirmation modal (`cancellation_reason`, clear block notice if active payments exist) in `src/components/invoices/cancel-invoice-dialog.tsx`
-- [ ] T046 [P] [US3] Build Reverse Payment confirmation modal (`reversal_reason`, explicit internal billing-ledger correction disclosure) in `src/components/invoices/reverse-payment-dialog.tsx`
-- [ ] T047 [US3] Add `Overdue` filter tab & badges in `src/components/invoices/invoices-list-view.tsx` and wire cancel/reverse triggers in `src/components/invoices/invoice-detail-view.tsx` (depends on `T043`, `T044`, `T045`, `T046`)
+- [x] T044 [US3] Implement `cancelInvoiceAction` and `reverseInvoicePaymentAction` in `src/actions/invoice-actions.ts` (sequential after `T041`)
+- [x] T045 [P] [US3] Build Cancel Invoice confirmation modal (`cancellation_reason`, clear block notice if active payments exist) in `src/components/invoices/cancel-invoice-dialog.tsx`
+- [x] T046 [P] [US3] Build Reverse Payment confirmation modal (`reversal_reason`, explicit internal billing-ledger correction disclosure) in `src/components/invoices/reverse-payment-dialog.tsx`
+- [x] T047 [US3] Add `Overdue` filter tab & badges in `src/components/invoices/invoices-list-view.tsx` and wire cancel/reverse triggers in `src/components/invoices/invoice-detail-view.tsx` (depends on `T043`, `T044`, `T045`, `T046`)
 
 **Checkpoint**: User Story 3 overdue tracking, cancellation rules, and payment reversals work end-to-end.
 

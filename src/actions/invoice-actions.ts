@@ -13,9 +13,11 @@ import {
   toScaledBigInt,
 } from "@/lib/invoices/financial-calc";
 import {
+  cancelInvoiceSchema,
   extractTrustedOrganizationFromTenantContext,
   invoiceListQuerySchema,
   issueInvoiceSchema,
+  reverseInvoicePaymentSchema,
   validateCreateInvoiceWithOrganization,
   validateRecordInvoicePaymentWithOrganization,
   validateUpdateInvoiceWithOrganization,
@@ -23,6 +25,7 @@ import {
 } from "@/lib/validations/invoices";
 import type { ActionResult, PermissionKey, TenantContext } from "@/types/auth";
 import type {
+  CancelInvoiceResult,
   CreateInvoiceResult,
   CustomerInvoice,
   CustomerInvoicesResult,
@@ -37,6 +40,7 @@ import type {
   IssueInvoiceResult,
   PaginatedInvoicesList,
   RecordInvoicePaymentResult,
+  ReverseInvoicePaymentResult,
   UpdateInvoiceResult,
 } from "@/types/invoices";
 import type { Json } from "@/types/database";
@@ -939,6 +943,140 @@ export async function recordInvoicePaymentAction(
         balanceAfterPayment: toNumeric(rpc.balance_after_payment as string | number),
         invoiceStatus: String(rpc.invoice_status) as InvoiceStatus,
         outstandingBalance: toNumeric(rpc.outstanding_balance as string | number),
+      },
+    };
+  } catch (err: unknown) {
+    return { success: false, error: mapActionError(err) };
+  }
+}
+
+// ============================================================================
+// 9. Cancel Issued Invoice (T044, FR-013)
+// ============================================================================
+export async function cancelInvoiceAction(
+  slug: string,
+  rawInput: unknown
+): Promise<ActionResult<CancelInvoiceResult>> {
+  try {
+    const auth = await authorizeInvoiceAction(
+      slug,
+      ["invoices:cancel"],
+      "Insufficient permissions to cancel invoices."
+    );
+    if (!auth.ok) return auth.failure;
+
+    const trustedOrg = extractTrustedOrganizationFromTenantContext(auth.context);
+    const parsed = cancelInvoiceSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      const flattened = parsed.error.flatten();
+      return failResult(
+        "VALIDATION_ERROR",
+        flattened.formErrors[0] ||
+          Object.values(flattened.fieldErrors)[0]?.[0] ||
+          "Invalid invoice cancellation payload.",
+        flattened.fieldErrors
+      );
+    }
+
+    const input = parsed.data;
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("cancel_invoice", {
+      p_org_id: trustedOrg.id,
+      p_invoice_id: input.invoiceId,
+      p_reason: input.reason,
+      p_idempotency_key: input.idempotencyKey,
+    });
+
+    if (error) {
+      return { success: false, error: mapInvoiceExpenseError(error) };
+    }
+
+    const rpc = data as Record<string, unknown> | null;
+    if (!rpc || rpc.success !== true) {
+      return failResult("INTERNAL_ERROR", "Failed to cancel invoice.");
+    }
+
+    const cancelledInvoiceId = String(rpc.invoice_id || input.invoiceId);
+    revalidateInvoiceRoutes(slug, cancelledInvoiceId);
+
+    return {
+      success: true,
+      data: {
+        success: true,
+        isReplay: Boolean(rpc.is_replay),
+        invoiceId: cancelledInvoiceId,
+        invoiceNumber:
+          rpc.invoice_number == null ? null : String(rpc.invoice_number),
+        status: String(rpc.status) as InvoiceStatus,
+        cancelledAt: String(rpc.cancelled_at),
+      },
+    };
+  } catch (err: unknown) {
+    return { success: false, error: mapActionError(err) };
+  }
+}
+
+// ============================================================================
+// 10. Reverse Invoice Payment (T044, FR-022)
+// ============================================================================
+export async function reverseInvoicePaymentAction(
+  slug: string,
+  rawInput: unknown
+): Promise<ActionResult<ReverseInvoicePaymentResult>> {
+  try {
+    const auth = await authorizeInvoiceAction(
+      slug,
+      ["invoice_payments:reverse"],
+      "Insufficient permissions to reverse invoice payments."
+    );
+    if (!auth.ok) return auth.failure;
+
+    const trustedOrg = extractTrustedOrganizationFromTenantContext(auth.context);
+    const parsed = reverseInvoicePaymentSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      const flattened = parsed.error.flatten();
+      return failResult(
+        "VALIDATION_ERROR",
+        flattened.formErrors[0] ||
+          Object.values(flattened.fieldErrors)[0]?.[0] ||
+          "Invalid payment reversal payload.",
+        flattened.fieldErrors
+      );
+    }
+
+    const input = parsed.data;
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc("reverse_invoice_payment", {
+      p_org_id: trustedOrg.id,
+      p_payment_id: input.paymentId,
+      p_reason: input.reason,
+      p_idempotency_key: input.idempotencyKey,
+    });
+
+    if (error) {
+      return { success: false, error: mapInvoiceExpenseError(error) };
+    }
+
+    const rpc = data as Record<string, unknown> | null;
+    if (!rpc || rpc.success !== true) {
+      return failResult("INTERNAL_ERROR", "Failed to reverse invoice payment.");
+    }
+
+    const invoiceId = String(rpc.invoice_id);
+    revalidateInvoiceRoutes(slug, invoiceId);
+
+    return {
+      success: true,
+      data: {
+        success: true,
+        isReplay: Boolean(rpc.is_replay),
+        paymentId: String(rpc.payment_id),
+        paymentNumber: String(rpc.payment_number),
+        status: String(rpc.status) as InvoicePaymentStatus,
+        invoiceId,
+        invoiceStatus: String(rpc.invoice_status) as InvoiceStatus,
+        outstandingBalance: toNumeric(rpc.outstanding_balance as string | number),
+        reversedAt: String(rpc.reversed_at),
       },
     };
   } catch (err: unknown) {
