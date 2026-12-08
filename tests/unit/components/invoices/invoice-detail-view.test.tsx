@@ -219,7 +219,99 @@ describe("InvoiceDetailView Component Unit Tests (T037, US1)", () => {
     expect(screen.queryByRole("button", { name: /Record Payment/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /Cancel Invoice/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /Duplicate/i })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Print/i })).toBeNull();
+    // Phase 6 T052 print & PDF controls are always exposed to invoices:read callers
+    expect(screen.getByRole("button", { name: /Print Invoice/i })).toBeDefined();
+    const pdfLink = screen.getByRole("link", { name: /Download PDF/i });
+    expect(pdfLink.getAttribute("href")).toBe(
+      `/acme/invoices/${issuedDetail.invoice.id}/pdf`
+    );
+  });
+
+  it("wires Print Invoice modal and per-payment Print Receipt preserving persisted balanceAfterPayment (T052, FR-038, AC-04)", () => {
+    const multiPaymentPaidDetail: InvoiceDetail = {
+      ...draftDetail,
+      invoice: {
+        ...draftDetail.invoice,
+        invoiceNumber: "INV-20261206-0009",
+        status: "paid",
+        totalAmount: 200,
+        paidAmount: 200,
+        outstandingBalance: 0,
+        issuedAt: "2026-12-06T08:00:00Z",
+        paidAt: "2026-12-06T12:00:00Z",
+      },
+      payments: [
+        {
+          id: "p1",
+          paymentNumber: "IPAY-20261206-0001",
+          paymentMethod: "card",
+          amount: 75,
+          balanceAfterPayment: 125,
+          paymentDate: "2026-12-06",
+          referenceNo: "CARD-001",
+          notes: null,
+          status: "recorded",
+          reversedAt: null,
+          reversedBy: null,
+          reversalReason: null,
+          createdBy: "u1",
+          createdAt: "2026-12-06T09:00:00Z",
+        },
+        {
+          id: "p2",
+          paymentNumber: "IPAY-20261206-0002",
+          paymentMethod: "cash",
+          amount: 125,
+          balanceAfterPayment: 0,
+          paymentDate: "2026-12-06",
+          referenceNo: null,
+          notes: null,
+          status: "recorded",
+          reversedAt: null,
+          reversedBy: null,
+          reversalReason: null,
+          createdBy: "u1",
+          createdAt: "2026-12-06T12:00:00Z",
+        },
+      ],
+    };
+
+    render(
+      <InvoiceDetailView
+        slug="acme"
+        detail={multiPaymentPaidDetail}
+        auditEvents={[]}
+        canUpdate={false}
+        canIssue={false}
+        canViewCustomer={false}
+        canViewPayments={true}
+      />
+    );
+
+    // Open Print Invoice preview
+    fireEvent.click(screen.getByRole("button", { name: /Print Invoice/i }));
+    const invoiceDialog = screen.getByRole("dialog", {
+      name: /Printable Invoice INV-20261206-0009/i,
+    });
+    expect(invoiceDialog).toBeDefined();
+    fireEvent.click(
+      within(invoiceDialog).getByRole("button", { name: "Close invoice print preview" })
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    // Open Payment 1 Print Receipt (must show $125.00 balance_after_payment even though live invoice balance is $0.00)
+    fireEvent.click(
+      screen.getByRole("button", { name: "Print receipt IPAY-20261206-0001" })
+    );
+    const receiptDialog = screen.getByRole("dialog", {
+      name: "Payment Receipt IPAY-20261206-0001",
+    });
+    expect(within(receiptDialog).getByTestId("receipt-amount-paid").textContent).toBe(
+      "$75.00"
+    );
+    expect(
+      within(receiptDialog).getByTestId("receipt-balance-after-payment").textContent
+    ).toBe("$125.00");
   });
 
   it("shows Record Payment on issued/partially_paid when canRecordPayment=true, submits payment via modal, and renders immutable payment history", async () => {

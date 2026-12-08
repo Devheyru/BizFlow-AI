@@ -138,11 +138,11 @@
 
 **Independent Test**: Issue an invoice with discounts/tax, record two partial payments, print/download PDF verifying exact snapshotted customer/totals with zero cost exposure, and print Payment 1 receipt verifying `balance_after_payment` matches Payment 1 rather than final \$0 balance.
 
-- [ ] T048 [P] [US4] Implement zero-dependency deterministic PDF 1.4 binary builder (`buildInvoicePdfBuffer()` with multi-page item flow, PDF literal escaping, and zero `product_costs`) in `src/lib/invoices/pdf-builder.ts` (depends on `T028`)
-- [ ] T049 [P] [US4] Build browser `@media print` invoice component displaying org metadata, `customer_name_snapshot`/`customer_email_snapshot`/`customer_phone_snapshot`, lines, taxes, discounts, and balances in `src/components/invoices/invoice-print-view.tsx`
-- [ ] T050 [P] [US4] Build immutable payment receipt print component displaying `IPAY-...`, method, reference, amount paid, and persisted `balance_after_payment` in `src/components/invoices/payment-receipt-print.tsx`
-- [ ] T051 [US4] Implement fail-closed authenticated PDF Route Handler `GET` (`resolveTenantContext` + `invoices:read`, `Cache-Control: private, no-store`) in `src/app/[slug]/invoices/[invoiceId]/pdf/route.ts` (depends on `T033`, `T048`)
-- [ ] T052 [US4] Wire Print Invoice, Download PDF, and per-payment Print Receipt buttons in `src/components/invoices/invoice-detail-view.tsx` (depends on `T047`, `T049`, `T050`, `T051`)
+- [x] T048 [P] [US4] Implement zero-dependency deterministic PDF 1.4 binary builder (`buildInvoicePdfBuffer()` with multi-page item flow, PDF literal escaping, and zero `product_costs`) in `src/lib/invoices/pdf-builder.ts` (depends on `T028`)
+- [x] T049 [P] [US4] Build browser `@media print` invoice component displaying org metadata, `customer_name_snapshot`/`customer_email_snapshot`/`customer_phone_snapshot`, lines, taxes, discounts, and balances in `src/components/invoices/invoice-print-view.tsx`
+- [x] T050 [P] [US4] Build immutable payment receipt print component displaying `IPAY-...`, method, reference, amount paid, and persisted `balance_after_payment` in `src/components/invoices/payment-receipt-print.tsx`
+- [x] T051 [US4] Implement fail-closed authenticated PDF Route Handler `GET` (`resolveTenantContext` + `invoices:read`, `Cache-Control: private, no-store`) in `src/app/[slug]/invoices/[invoiceId]/pdf/route.ts` (depends on `T033`, `T048`)
+- [x] T052 [US4] Wire Print Invoice, Download PDF, and per-payment Print Receipt buttons in `src/components/invoices/invoice-detail-view.tsx` (depends on `T047`, `T049`, `T050`, `T051`)
 
 **Checkpoint**: User Story 4 document generation, PDF downloads, and historical payment receipts are complete.
 

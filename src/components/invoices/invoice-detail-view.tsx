@@ -10,11 +10,13 @@ import {
   CheckCircle2,
   Clock,
   CreditCard,
+  Download,
   Edit3,
   FileText,
   History,
   Loader2,
   Lock,
+  Printer,
   RotateCcw,
   Send,
   ShieldCheck,
@@ -30,6 +32,8 @@ import {
 } from "@/actions/invoice-actions";
 import { CancelInvoiceDialog } from "@/components/invoices/cancel-invoice-dialog";
 import { InvoicePaymentModal } from "@/components/invoices/invoice-payment-modal";
+import { InvoicePrintView } from "@/components/invoices/invoice-print-view";
+import { PaymentReceiptPrint } from "@/components/invoices/payment-receipt-print";
 import { ReversePaymentDialog } from "@/components/invoices/reverse-payment-dialog";
 import { formatCurrency } from "@/lib/inventory/formatters";
 import { getOrgLocalDateString } from "@/lib/invoices/financial-calc";
@@ -39,10 +43,10 @@ import {
   getInvoiceStatusBadge,
   OVERDUE_BADGE_CLASS,
 } from "@/lib/invoices/formatters";
+import { formatPaymentMethodLabel } from "@/lib/invoices/print-formatters";
 import type {
   CancelInvoiceResult,
   InvoiceDetail,
-  InvoicePaymentMethod,
   InvoicePaymentRecord,
   InvoicePaymentStatus,
   RecordInvoicePaymentResult,
@@ -107,19 +111,6 @@ function formatAuditEventLabel(eventType: string): string {
   }
 }
 
-function formatPaymentMethodLabel(method: InvoicePaymentMethod): string {
-  switch (method) {
-    case "cash":
-      return "Cash";
-    case "card":
-      return "Card";
-    case "bank_transfer":
-      return "Bank Transfer";
-    case "other":
-      return "Other";
-  }
-}
-
 function getPaymentStatusBadge(status: InvoicePaymentStatus): {
   label: string;
   className: string;
@@ -167,6 +158,8 @@ export function InvoiceDetailView({
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [isCancelDialogOpen, setIsCancelDialogOpen] = useState(false);
   const [reversingPayment, setReversingPayment] = useState<InvoicePaymentRecord | null>(null);
+  const [isInvoicePrintOpen, setIsInvoicePrintOpen] = useState(false);
+  const [receiptPayment, setReceiptPayment] = useState<InvoicePaymentRecord | null>(null);
   const [paymentNotice, setPaymentNotice] = useState<string | null>(null);
   const [isMutating, setIsMutating] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -178,8 +171,10 @@ export function InvoiceDetailView({
     invoice.paidAmount > 0 || payments.some((p) => p.status === "recorded");
   const canOpenCancel =
     canCancel && (invoice.status === "issued" || invoice.status === "partially_paid");
-  const showReverseColumn =
-    canReversePayment && !isCancelled && payments.some((p) => p.status === "recorded");
+  const isPrintPreviewOpen = isInvoicePrintOpen || receiptPayment !== null;
+  const pdfDownloadUrl = isDraft
+    ? `/${slug}/invoices/${invoice.id}/pdf?preview=draft`
+    : `/${slug}/invoices/${invoice.id}/pdf`;
   const statusMeta = getInvoiceStatusBadge(invoice.status);
   const currency = invoice.currency;
   const resolvedDefaultPaymentDate =
@@ -263,8 +258,9 @@ export function InvoiceDetailView({
   }
 
   return (
-    <div className="space-y-6">
-      {/* Top Bar & Actions */}
+    <>
+      <div className={isPrintPreviewOpen ? "space-y-6 print:hidden" : "space-y-6"}>
+        {/* Top Bar & Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1.5">
           <Link
@@ -293,77 +289,94 @@ export function InvoiceDetailView({
           </div>
         </div>
 
-        {/* Strict P0 Draft-Only Actions, Collection & Cancellation Actions */}
-        {((isDraft && (canUpdate || canIssue)) ||
-          (isPayable && canRecordPayment) ||
-          canOpenCancel) && (
-          <div className="flex flex-wrap items-center gap-2">
-            {isDraft && canUpdate && (
-              <Link href={`/${slug}/invoices/${invoice.id}/edit`}>
-                <Button variant="outline" size="sm">
-                  <Edit3 className="h-4 w-4 mr-1.5" />
-                  Edit Draft
-                </Button>
-              </Link>
-            )}
-            {isDraft && canUpdate && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setActionError(null);
-                  setConfirmMode("delete");
-                }}
-                className="text-red-600 border-red-200 hover:bg-red-50 dark:text-red-400 dark:border-red-900/50 dark:hover:bg-red-950/30"
-              >
-                <Trash2 className="h-4 w-4 mr-1.5" />
-                Delete Draft
+        {/* Print, PDF Export, Draft, Collection & Cancellation Actions */}
+        <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setReceiptPayment(null);
+              setIsInvoicePrintOpen(true);
+            }}
+          >
+            <Printer className="h-4 w-4 mr-1.5" />
+            Print Invoice
+          </Button>
+          <a
+            href={pdfDownloadUrl}
+            download
+            className="inline-flex items-center justify-center gap-1.5 rounded-md border border-gray-200 bg-white px-3 h-8 text-xs font-medium text-gray-800 shadow-xs hover:bg-gray-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 transition-colors"
+            aria-label={isDraft ? "Download Draft PDF" : "Download PDF"}
+          >
+            <Download className="h-4 w-4" />
+            {isDraft ? "Download Draft PDF" : "Download PDF"}
+          </a>
+          {isDraft && canUpdate && (
+            <Link href={`/${slug}/invoices/${invoice.id}/edit`}>
+              <Button variant="outline" size="sm">
+                <Edit3 className="h-4 w-4 mr-1.5" />
+                Edit Draft
               </Button>
-            )}
-            {isDraft && canIssue && (
-              <Button
-                size="sm"
-                onClick={() => {
-                  setActionError(null);
-                  setConfirmMode("issue");
-                }}
-                className="bg-blue-600 hover:bg-blue-700 text-white"
-              >
-                <Send className="h-4 w-4 mr-1.5" />
-                Issue Invoice
-              </Button>
-            )}
-            {canOpenCancel && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setActionError(null);
-                  setPaymentNotice(null);
-                  setIsCancelDialogOpen(true);
-                }}
-                className="text-red-600 border-red-200 hover:bg-red-50 dark:text-red-400 dark:border-red-900/50 dark:hover:bg-red-950/30"
-              >
-                <Ban className="h-4 w-4 mr-1.5" />
-                Cancel Invoice
-              </Button>
-            )}
-            {isPayable && canRecordPayment && (
-              <Button
-                size="sm"
-                onClick={() => {
-                  setActionError(null);
-                  setPaymentNotice(null);
-                  setIsPaymentModalOpen(true);
-                }}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white"
-              >
-                <CreditCard className="h-4 w-4 mr-1.5" />
-                Record Payment
-              </Button>
-            )}
-          </div>
-        )}
+            </Link>
+          )}
+          {isDraft && canUpdate && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setActionError(null);
+                setConfirmMode("delete");
+              }}
+              className="text-red-600 border-red-200 hover:bg-red-50 dark:text-red-400 dark:border-red-900/50 dark:hover:bg-red-950/30"
+            >
+              <Trash2 className="h-4 w-4 mr-1.5" />
+              Delete Draft
+            </Button>
+          )}
+          {isDraft && canIssue && (
+            <Button
+              size="sm"
+              onClick={() => {
+                setActionError(null);
+                setConfirmMode("issue");
+              }}
+              className="bg-blue-600 hover:bg-blue-700 text-white"
+            >
+              <Send className="h-4 w-4 mr-1.5" />
+              Issue Invoice
+            </Button>
+          )}
+          {canOpenCancel && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setActionError(null);
+                setPaymentNotice(null);
+                setIsCancelDialogOpen(true);
+              }}
+              className="text-red-600 border-red-200 hover:bg-red-50 dark:text-red-400 dark:border-red-900/50 dark:hover:bg-red-950/30"
+            >
+              <Ban className="h-4 w-4 mr-1.5" />
+              Cancel Invoice
+            </Button>
+          )}
+          {isPayable && canRecordPayment && (
+            <Button
+              size="sm"
+              onClick={() => {
+                setActionError(null);
+                setPaymentNotice(null);
+                setIsPaymentModalOpen(true);
+              }}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              <CreditCard className="h-4 w-4 mr-1.5" />
+              Record Payment
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Payment Recorded Success Notice */}
@@ -831,11 +844,9 @@ export function InvoiceDetailView({
                       <th className="px-5 py-3 text-right font-medium text-gray-500 dark:text-zinc-400">
                         Balance After Payment
                       </th>
-                      {showReverseColumn && (
-                        <th className="px-5 py-3 text-right font-medium text-gray-500 dark:text-zinc-400">
-                          Actions
-                        </th>
-                      )}
+                      <th className="px-5 py-3 text-right font-medium text-gray-500 dark:text-zinc-400 print:hidden">
+                        Actions
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100 dark:divide-zinc-800">
@@ -887,27 +898,39 @@ export function InvoiceDetailView({
                           <td className="px-5 py-3 text-right tabular-nums font-semibold text-gray-900 dark:text-zinc-100 whitespace-nowrap">
                             {formatCurrency(payment.balanceAfterPayment, currency)}
                           </td>
-                          {showReverseColumn && (
-                            <td className="px-5 py-3 text-right whitespace-nowrap">
-                              {payment.status === "recorded" ? (
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  size="sm"
-                                  aria-label={`Reverse payment ${payment.paymentNumber}`}
-                                  onClick={() => setReversingPayment(payment)}
-                                  className="h-7 px-2.5 text-xs text-amber-700 border-amber-200 hover:bg-amber-50 dark:text-amber-300 dark:border-amber-900/60 dark:hover:bg-amber-950/30"
-                                >
-                                  <RotateCcw className="h-3 w-3 mr-1" />
-                                  Reverse
-                                </Button>
-                              ) : (
-                                <span className="text-xs text-gray-400 dark:text-zinc-500">
-                                  Reversed
-                                </span>
-                              )}
-                            </td>
-                          )}
+                          <td className="px-5 py-3 text-right whitespace-nowrap print:hidden">
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                aria-label={`Print receipt ${payment.paymentNumber}`}
+                                onClick={() => {
+                                  setIsInvoicePrintOpen(false);
+                                  setReceiptPayment(payment);
+                                }}
+                                className="h-7 px-2.5 text-xs"
+                              >
+                                <Printer className="h-3 w-3 mr-1" />
+                                Print Receipt
+                              </Button>
+                              {canReversePayment &&
+                                !isCancelled &&
+                                payment.status === "recorded" && (
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    aria-label={`Reverse payment ${payment.paymentNumber}`}
+                                    onClick={() => setReversingPayment(payment)}
+                                    className="h-7 px-2.5 text-xs text-amber-700 border-amber-200 hover:bg-amber-50 dark:text-amber-300 dark:border-amber-900/60 dark:hover:bg-amber-950/30"
+                                  >
+                                    <RotateCcw className="h-3 w-3 mr-1" />
+                                    Reverse
+                                  </Button>
+                                )}
+                            </div>
+                          </td>
                         </tr>
                       );
                     })}
@@ -973,8 +996,22 @@ export function InvoiceDetailView({
                           </strong>
                         </span>
                       </div>
-                      {canReversePayment && !isCancelled && payment.status === "recorded" && (
-                        <div className="pt-1 flex justify-end">
+                      <div className="pt-1 flex justify-end gap-2 print:hidden">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Print receipt ${payment.paymentNumber} (mobile)`}
+                          onClick={() => {
+                            setIsInvoicePrintOpen(false);
+                            setReceiptPayment(payment);
+                          }}
+                          className="h-7 px-2.5 text-xs"
+                        >
+                          <Printer className="h-3 w-3 mr-1" />
+                          Print Receipt
+                        </Button>
+                        {canReversePayment && !isCancelled && payment.status === "recorded" && (
                           <Button
                             type="button"
                             variant="outline"
@@ -986,8 +1023,8 @@ export function InvoiceDetailView({
                             <RotateCcw className="h-3 w-3 mr-1" />
                             Reverse
                           </Button>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
                   );
                 })}
@@ -1216,6 +1253,38 @@ export function InvoiceDetailView({
           onSuccess={handleReverseSuccess}
         />
       )}
-    </div>
+      </div>
+
+      {/* Browser Printable Invoice Modal (T049, T052) */}
+      {isInvoicePrintOpen && (
+        <InvoicePrintView
+          detail={detail}
+          canViewPayments={canViewPayments}
+          onClose={() => setIsInvoicePrintOpen(false)}
+        />
+      )}
+
+      {/* Immutable Per-Payment Printable Receipt Modal (T050, T052) */}
+      {receiptPayment && (
+        <PaymentReceiptPrint
+          receipt={{
+            payment: receiptPayment,
+            invoice: {
+              id: invoice.id,
+              invoiceNumber: invoice.invoiceNumber,
+              issueDate: invoice.issueDate,
+              dueDate: invoice.dueDate,
+              totalAmount: invoice.totalAmount,
+              currency,
+              customerNameSnapshot: invoice.customerNameSnapshot,
+              customerEmailSnapshot: invoice.customerEmailSnapshot,
+              customerPhoneSnapshot: invoice.customerPhoneSnapshot,
+            },
+            organization: detail.organization,
+          }}
+          onClose={() => setReceiptPayment(null)}
+        />
+      )}
+    </>
   );
 }
