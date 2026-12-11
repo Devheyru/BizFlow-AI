@@ -154,14 +154,14 @@
 
 **Independent Test**: Seed default categories cleanly under concurrency, record an unpaid expense, attach PDF receipt, mark paid (`paid_at`/`paid_by` persisted), verify direct void fails (`P0087`), execute `correct_paid_expense` creating linked replacement (`supersedes_expense_id`), archive category (`P0080`), and confirm cross-tenant attachment fetch fails.
 
-- [ ] T053 [US5] Implement core expense & category actions (`getExpenseCategoriesAction`, `createExpenseCategoryAction`, `updateExpenseCategoryAction`, `archiveExpenseCategoryAction`, `getExpensesAction`, `getExpenseDetailAction`, `createExpenseAction`, `updateExpenseAction`, `markExpensePaidAction`, `voidExpenseAction`, `correctPaidExpenseAction`) in `src/actions/expense-actions.ts`
-- [ ] T054 [US5] Implement attachment actions (`uploadExpenseAttachmentAction` with compensating storage cleanup, `deleteExpenseAttachmentAction`, `getExpenseAttachmentDownloadUrlAction` 60s signed URL) in `src/actions/expense-actions.ts` (sequential after `T053`)
-- [ ] T055 [P] [US5] Build Expense Categories management modal (`expense_categories:manage` CRUD & archive) in `src/components/expenses/expense-categories-modal.tsx`
-- [ ] T056 [P] [US5] Build Expense Attachments panel (active-only upload/remove, MIME/5 MB validation, signed download preview) in `src/components/expenses/expense-attachments-panel.tsx` (depends on `T054`)
-- [ ] T057 [P] [US5] Build Create/Edit Expense modal (locked financial amount indicator when `'paid'`, decoupled additive tax input, conditional settlement inputs) in `src/components/expenses/expense-form-modal.tsx`
-- [ ] T058 [P] [US5] Build Mark as Paid modal and Void Unpaid Expense modal (`void_reason`, unpaid guard) in `src/components/expenses/mark-paid-dialog.tsx` and `src/components/expenses/void-expense-dialog.tsx`
-- [ ] T059 [P] [US5] Build Correct Paid Expense modal (`expenses:void`, replacement inputs, audit link notice to `supersedes_expense_id` / `corrected_by_expense_id`) in `src/components/expenses/correct-paid-expense-modal.tsx`
-- [ ] T060 [US5] Build Expenses workspace UI (`expenses-list-view.tsx`) and route (`page.tsx`) wiring search, filters (`Active`/`Voided`/`Corrected`, `Unpaid`/`Paid`, category, date range), `T055`–`T059`, and loading/empty/error states in `src/components/expenses/expenses-list-view.tsx` and `src/app/[slug]/expenses/page.tsx`
+- [x] T053 [US5] Implement core expense & category actions (`getExpenseCategoriesAction`, `createExpenseCategoryAction`, `updateExpenseCategoryAction`, `archiveExpenseCategoryAction`, `getExpensesAction`, `getExpenseDetailAction`, `createExpenseAction`, `updateExpenseAction`, `markExpensePaidAction`, `voidExpenseAction`, `correctPaidExpenseAction`) in `src/actions/expense-actions.ts`
+- [x] T054 [US5] Implement attachment actions (`uploadExpenseAttachmentAction` with compensating storage cleanup, `deleteExpenseAttachmentAction`, `getExpenseAttachmentDownloadUrlAction` 60s signed URL) in `src/actions/expense-actions.ts` (sequential after `T053`)
+- [x] T055 [P] [US5] Build Expense Categories management modal (`expense_categories:manage` CRUD & archive) in `src/components/expenses/expense-categories-modal.tsx`
+- [x] T056 [P] [US5] Build Expense Attachments panel (active-only upload/remove, MIME/5 MB validation, signed download preview) in `src/components/expenses/expense-attachments-panel.tsx` (depends on `T054`)
+- [x] T057 [P] [US5] Build Create/Edit Expense modal (locked financial amount indicator when `'paid'`, decoupled additive tax input, conditional settlement inputs) in `src/components/expenses/expense-form-modal.tsx`
+- [x] T058 [P] [US5] Build Mark as Paid modal and Void Unpaid Expense modal (`void_reason`, unpaid guard) in `src/components/expenses/mark-paid-dialog.tsx` and `src/components/expenses/void-expense-dialog.tsx`
+- [x] T059 [P] [US5] Build Correct Paid Expense modal (`expenses:void`, replacement inputs, audit link notice to `supersedes_expense_id` / `corrected_by_expense_id`) in `src/components/expenses/correct-paid-expense-modal.tsx`
+- [x] T060 [US5] Build Expenses workspace UI (`expenses-list-view.tsx`) and route (`page.tsx`) wiring search, filters (`Active`/`Voided`/`Corrected`, `Unpaid`/`Paid`, category, date range), `T055`–`T059`, and loading/empty/error states in `src/components/expenses/expenses-list-view.tsx` and `src/app/[slug]/expenses/page.tsx`
 
 **Checkpoint**: User Story 5 expenses, categories, active-only attachments, and paid correction chain work end-to-end.
 

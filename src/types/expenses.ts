@@ -11,6 +11,12 @@ import type { InvoicePaymentMethod } from "./invoices";
 export type ExpenseLifecycleStatus = "active" | "voided" | "corrected";
 export type ExpensePaymentStatus = "unpaid" | "paid";
 export type ExpenseCategoryStatus = "active" | "archived";
+export type ExpenseUploadIntentStatus =
+  | "pending_upload"
+  | "uploaded"
+  | "registered"
+  | "cleanup_authorized"
+  | "cleaned_up";
 export type ExpenseAttachmentMimeType =
   | "application/pdf"
   | "image/jpeg"
@@ -65,13 +71,34 @@ export interface ExpenseAttachmentRecord {
   fileSize: number;
   uploadedBy: string;
   createdAt: string;
+  deletionRequestedAt?: string | null;
 }
 
 export interface RegisterExpenseAttachmentResult {
   success: boolean;
+  isReplay?: boolean;
+  intentId?: string;
   attachmentId: string;
   expenseId: string;
   storagePath: string;
+}
+
+export interface ExpenseRecoverableUploadIntent {
+  id: string;
+  expenseId: string;
+  fileName: string;
+  mimeType: ExpenseAttachmentMimeType;
+  fileSize: number;
+  status: ExpenseUploadIntentStatus;
+  uploadExpiresAt: string;
+  createdAt: string;
+}
+
+export interface RecoverExpenseAttachmentUploadResult {
+  outcome: "registered" | "cleaned_up";
+  intentId: string;
+  attachmentId?: string;
+  expenseId?: string;
 }
 
 export interface DeleteExpenseAttachmentResult {
@@ -132,6 +159,7 @@ export interface ExpenseRecord {
 export interface ExpenseDetail {
   expense: ExpenseRecord;
   attachments: ExpenseAttachmentRecord[];
+  pendingUploadIntents?: ExpenseRecoverableUploadIntent[];
   supersedesExpense: ExpenseLinkedReference | null;
   correctedByExpense: ExpenseLinkedReference | null;
 }
