@@ -587,14 +587,14 @@ isOneToOne: false
                 },
                 "expense_attachments": {
                   Row: {
-                    "created_at": string,"expense_id": string,"file_name": string,"file_size": number,"id": string,"mime_type": string,"organization_id": string,"storage_path": string,"uploaded_by": string
+                    "created_at": string,"deletion_requested_at": string | null,"expense_id": string,"file_name": string,"file_size": number,"id": string,"mime_type": string,"organization_id": string,"storage_path": string,"uploaded_by": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"expense_id": string,"file_name": string,"file_size": number,"id"?: string,"mime_type": string,"organization_id": string,"storage_path": string,"uploaded_by": string
+                    "created_at"?: string,"deletion_requested_at"?: string | null,"expense_id": string,"file_name": string,"file_size": number,"id"?: string,"mime_type": string,"organization_id": string,"storage_path": string,"uploaded_by": string
                   }
                   Update: {
-                    "created_at"?: string,"expense_id"?: string,"file_name"?: string,"file_size"?: number,"id"?: string,"mime_type"?: string,"organization_id"?: string,"storage_path"?: string,"uploaded_by"?: string
+                    "created_at"?: string,"deletion_requested_at"?: string | null,"expense_id"?: string,"file_name"?: string,"file_size"?: number,"id"?: string,"mime_type"?: string,"organization_id"?: string,"storage_path"?: string,"uploaded_by"?: string
                   }
                   Relationships: [
                     {
@@ -1003,18 +1003,33 @@ isOneToOne: false
 "verify_recovery_grant":
 { Args: { "p_nonce_hash": string,"p_user_id"?: string }; Returns: boolean
                            },
-            // Feature 006: Invoices & Expenses P0 RPCs (20)
+            // Feature 006: Invoices & Expenses P0 RPCs
+"abort_expense_attachment_delete":
+{ Args: { "p_attachment_id": string,"p_org_id": string }; Returns: Json
+                           },
 "archive_expense_category":
 { Args: { "p_category_id": string,"p_org_id": string }; Returns: Json
                            },
+"begin_expense_attachment_delete":
+{ Args: { "p_attachment_id": string,"p_org_id": string }; Returns: Json
+                           },
 "cancel_invoice":
 { Args: { "p_idempotency_key": string,"p_invoice_id": string,"p_org_id": string,"p_reason": string }; Returns: Json
+                           },
+"complete_expense_attachment_upload_cleanup":
+{ Args: { "p_intent_id": string,"p_org_id": string }; Returns: Json
+                           },
+"confirm_expense_attachment_uploaded":
+{ Args: { "p_intent_id": string,"p_org_id": string }; Returns: Json
                            },
 "correct_paid_expense":
 { Args: { "p_category_id": string,"p_description": string | null,"p_expense_date": string,"p_expense_id": string,"p_idempotency_key": string,"p_net_amount": number,"p_org_id": string,"p_payee_name": string | null,"p_payment_date": string,"p_payment_method": string,"p_reason": string,"p_reference_no": string | null,"p_tax_amount": number,"p_title": string }; Returns: Json
                            },
 "create_expense":
 { Args: { "p_category_id": string,"p_description": string | null,"p_expense_date": string,"p_idempotency_key": string,"p_net_amount": number,"p_org_id": string,"p_payee_name": string | null,"p_payment_date": string | null,"p_payment_method": string | null,"p_payment_status": string,"p_reference_no": string | null,"p_tax_amount": number,"p_title": string }; Returns: Json
+                           },
+"create_expense_attachment_upload_intent":
+{ Args: { "p_expense_id": string,"p_file_name": string,"p_file_size": number,"p_mime_type": string,"p_org_id": string,"p_storage_path": string }; Returns: Json
                            },
 "create_expense_category":
 { Args: { "p_description"?: string | null,"p_name": string,"p_org_id": string }; Returns: Json
@@ -1028,6 +1043,12 @@ isOneToOne: false
 "delete_expense_attachment":
 { Args: { "p_attachment_id": string,"p_org_id": string }; Returns: Json
                            },
+"finalize_expense_attachment_delete":
+{ Args: { "p_attachment_id": string,"p_org_id": string }; Returns: Json
+                           },
+"get_expense_recoverable_upload_intents":
+{ Args: { "p_expense_id": string,"p_org_id": string }; Returns: Json
+                           },
 "get_invoice_detail":
 { Args: { "p_invoice_id": string,"p_org_id": string }; Returns: Json
                            },
@@ -1040,11 +1061,20 @@ isOneToOne: false
 "mark_expense_paid":
 { Args: { "p_expense_id": string,"p_idempotency_key": string,"p_org_id": string,"p_payment_date": string,"p_payment_method": string,"p_reference_no": string | null }; Returns: Json
                            },
+"purge_expired_expense_upload_intents":
+{ Args: { "p_org_id": string }; Returns: Json
+                           },
 "record_invoice_payment":
 { Args: { "p_amount": number,"p_idempotency_key": string,"p_invoice_id": string,"p_notes": string | null,"p_org_id": string,"p_payment_date": string,"p_payment_method": string,"p_reference_no": string | null }; Returns: Json
                            },
 "register_expense_attachment":
 { Args: { "p_expense_id": string,"p_file_name": string,"p_file_size": number,"p_mime_type": string,"p_org_id": string,"p_storage_path": string }; Returns: Json
+                           },
+"register_expense_attachment_with_intent":
+{ Args: { "p_expense_id": string,"p_file_name": string,"p_file_size": number,"p_intent_id": string,"p_mime_type": string,"p_org_id": string,"p_storage_path": string }; Returns: Json
+                           },
+"resolve_expense_attachment_upload_intent":
+{ Args: { "p_intent_id": string,"p_org_id": string,"p_resolution_mode"?: string }; Returns: Json
                            },
 "reverse_invoice_payment":
 { Args: { "p_idempotency_key": string,"p_org_id": string,"p_payment_id": string,"p_reason": string }; Returns: Json
