@@ -15,6 +15,8 @@ interface TenantHeaderProps {
   activeOrganizations?: OrganizationSummary[];
   canViewProducts?: boolean;
   canViewInventory?: boolean;
+  canViewInvoices?: boolean;
+  canViewExpenses?: boolean;
 }
 
 export function TenantHeader({
@@ -24,12 +26,14 @@ export function TenantHeader({
   activeOrganizations = [],
   canViewProducts = false,
   canViewInventory = false,
+  canViewInvoices = false,
+  canViewExpenses = false,
 }: TenantHeaderProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
         {/* Left: Organization Switcher & Navigation */}
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-4 sm:gap-6 min-w-0">
           <OrganizationSwitcher
             currentOrganization={organization}
             currentRole={role}
@@ -40,6 +44,8 @@ export function TenantHeader({
             role={role}
             canViewProducts={canViewProducts}
             canViewInventory={canViewInventory}
+            canViewInvoices={canViewInvoices}
+            canViewExpenses={canViewExpenses}
           />
         </div>
 

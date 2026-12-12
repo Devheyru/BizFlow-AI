@@ -611,4 +611,154 @@ describe("TenantNav: Permission-Gated Navigation (T027, FR-026)", () => {
       expect(screen.queryByRole("link", { name: /inventory/i })).not.toBeInTheDocument();
     });
   });
+
+  describe("Invoices & Expenses Navigation Gating (Phase 8 — T062)", () => {
+    const baseOrg = {
+      id: "org-uuid-1",
+      name: "Acme Retail",
+      slug: testSlug,
+      business_type: "retail",
+      country: "US",
+      currency: "USD",
+      timezone: "America/New_York",
+      is_active: true,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    } as unknown as Organization;
+
+    const baseUser = {
+      id: "user-uuid-1",
+      app_metadata: {},
+      user_metadata: {},
+      aud: "authenticated",
+      created_at: new Date().toISOString(),
+      email: "user@example.com",
+    } as unknown as User;
+
+    const baseMembership = {
+      id: "membership-uuid-1",
+      organization_id: "org-uuid-1",
+      user_id: "user-uuid-1",
+      role: "cashier",
+      status: "active",
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    } as unknown as OrganizationMembership;
+
+    it("renders neither Invoices nor Expenses when flags are omitted or false (Cashier default)", () => {
+      const { unmount } = render(<TenantNav slug={testSlug} role="cashier" />);
+      expect(screen.queryByRole("link", { name: /invoices/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /expenses/i })).not.toBeInTheDocument();
+      unmount();
+
+      render(
+        <TenantNav
+          slug={testSlug}
+          role="owner"
+          canViewInvoices={false}
+          canViewExpenses={false}
+        />
+      );
+      expect(screen.queryByRole("link", { name: /invoices/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /expenses/i })).not.toBeInTheDocument();
+    });
+
+    it("evaluates canViewInvoices and canViewExpenses independently", () => {
+      const { unmount } = render(
+        <TenantNav slug={testSlug} role="cashier" canViewInvoices={true} canViewExpenses={false} />
+      );
+      expect(screen.getByRole("link", { name: /invoices/i })).toHaveAttribute(
+        "href",
+        `/${testSlug}/invoices`
+      );
+      expect(screen.queryByRole("link", { name: /expenses/i })).not.toBeInTheDocument();
+      unmount();
+
+      render(
+        <TenantNav slug={testSlug} role="cashier" canViewInvoices={false} canViewExpenses={true} />
+      );
+      expect(screen.queryByRole("link", { name: /invoices/i })).not.toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /expenses/i })).toHaveAttribute(
+        "href",
+        `/${testSlug}/expenses`
+      );
+    });
+
+    it("preserves Blueprint §9 navigation order (Dashboard, Products, Inventory, Invoices, Expenses, Employees)", () => {
+      render(
+        <TenantNav
+          slug={testSlug}
+          role="owner"
+          canViewProducts={true}
+          canViewInventory={true}
+          canViewInvoices={true}
+          canViewExpenses={true}
+        />
+      );
+
+      const links = screen.getAllByRole("link").map((el) => el.textContent?.trim());
+      expect(links).toEqual([
+        "Dashboard",
+        "Products",
+        "Inventory",
+        "Invoices",
+        "Expenses",
+        "Employees",
+      ]);
+    });
+
+    it("applies active highlighting on /invoices and /expenses routes including subpaths", () => {
+      mockPathname = `/${testSlug}/invoices/inv-1`;
+      const { unmount } = render(
+        <TenantNav slug={testSlug} role="manager" canViewInvoices={true} canViewExpenses={true} />
+      );
+      expect(screen.getByRole("link", { name: /invoices/i }).className).toContain("bg-blue-50");
+      expect(screen.getByRole("link", { name: /expenses/i }).className).not.toContain("bg-blue-50");
+      unmount();
+
+      mockPathname = `/${testSlug}/expenses`;
+      render(
+        <TenantNav slug={testSlug} role="manager" canViewInvoices={true} canViewExpenses={true} />
+      );
+      expect(screen.getByRole("link", { name: /expenses/i }).className).toContain("bg-blue-50");
+      expect(screen.getByRole("link", { name: /invoices/i }).className).not.toContain("bg-blue-50");
+    });
+
+    it("TenantLayout evaluates invoices:read & expenses:read server-side without trusting role name", async () => {
+      const customCashier: TenantContext = {
+        organization: baseOrg,
+        user: baseUser,
+        membership: baseMembership,
+        role: "cashier",
+        activeOrganizations: [],
+        permissions: ["invoices:read"],
+      };
+      mockGetTenantContext.mockResolvedValueOnce(customCashier);
+      const layoutJsx = await TenantLayout({
+        children: <div data-testid="child">Body</div>,
+        params: Promise.resolve({ slug: testSlug }),
+      });
+      const { unmount } = render(layoutJsx);
+      expect(screen.getByRole("link", { name: /invoices/i })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /expenses/i })).not.toBeInTheDocument();
+      unmount();
+
+      const ownerWithoutBilling: TenantContext = {
+        organization: baseOrg,
+        user: baseUser,
+        membership: { ...baseMembership, role: "owner", status: "suspended" },
+        role: "owner",
+        activeOrganizations: [],
+        permissions: ["invoices:read", "expenses:read"],
+      };
+      mockGetTenantContext.mockResolvedValueOnce(ownerWithoutBilling);
+      const suspendedJsx = await TenantLayout({
+        children: <div data-testid="child">Body</div>,
+        params: Promise.resolve({ slug: testSlug }),
+      });
+      render(suspendedJsx);
+      expect(screen.queryByRole("link", { name: /invoices/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /expenses/i })).not.toBeInTheDocument();
+    });
+  });
 });

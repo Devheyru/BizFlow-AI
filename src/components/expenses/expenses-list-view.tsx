@@ -40,6 +40,8 @@ import { ExpenseFormModal } from "@/components/expenses/expense-form-modal";
 import { MarkPaidDialog } from "@/components/expenses/mark-paid-dialog";
 import { VoidExpenseDialog } from "@/components/expenses/void-expense-dialog";
 import { CorrectPaidExpenseModal } from "@/components/expenses/correct-paid-expense-modal";
+import { FinancialSummaryDashboard } from "@/components/financials/financial-summary-dashboard";
+import { resolveDefaultSummaryDateRange } from "@/lib/expenses/summary-helpers";
 import type {
   CorrectPaidExpenseResult,
   ExpenseCategory,
@@ -48,6 +50,7 @@ import type {
   ExpenseListItem,
   ExpensePaymentStatus,
   ExpenseRecord,
+  InvoicesExpensesSummary,
   MarkExpensePaidResult,
   PaginatedExpensesList,
   VoidExpenseResult,
@@ -65,6 +68,12 @@ export interface ExpensesListViewProps {
   canVoid: boolean;
   canViewCategories: boolean;
   canManageCategories: boolean;
+  canViewFinancialSummary?: boolean;
+  initialSummary?: InvoicesExpensesSummary | null;
+  initialSummaryFrom?: string;
+  initialSummaryTo?: string;
+  orgTimezone?: string;
+  summaryError?: string | null;
   initialExpenseId?: string | null;
   errorMessage?: string | null;
 }
@@ -154,6 +163,12 @@ export function ExpensesListView({
   canVoid,
   canViewCategories,
   canManageCategories,
+  canViewFinancialSummary = false,
+  initialSummary = null,
+  initialSummaryFrom,
+  initialSummaryTo,
+  orgTimezone = "UTC",
+  summaryError = null,
   initialExpenseId = null,
   errorMessage,
 }: ExpensesListViewProps) {
@@ -214,6 +229,7 @@ export function ExpensesListView({
   const [actionError, setActionError] = useState<string | null>(null);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
   const [loadingRowId, setLoadingRowId] = useState<string | null>(null);
+  const [summaryRefreshTrigger, setSummaryRefreshTrigger] = useState(0);
 
   // Modal & drawer state
   const [isCategoriesOpen, setIsCategoriesOpen] = useState(false);
@@ -370,8 +386,14 @@ export function ExpensesListView({
   }, [initialExpenseId]);
 
   const refreshWorkspace = useCallback(
-    async (keepDetailId?: string) => {
+    async (
+      keepDetailId?: string,
+      options: { refreshSummary?: boolean } = { refreshSummary: true }
+    ) => {
       router.refresh();
+      if (options.refreshSummary !== false) {
+        setSummaryRefreshTrigger((count) => count + 1);
+      }
       if (keepDetailId && detailModalOpen) {
         await loadExpenseDetail(keepDetailId, true);
       }
@@ -528,6 +550,23 @@ export function ExpensesListView({
           </button>
         </div>
       )}
+
+      {/* Phase 8 Operational Summary Dashboard (T063, financial_summaries:read only) */}
+      {canViewFinancialSummary === true && (() => {
+        const defaultRange = resolveDefaultSummaryDateRange(orgTimezone);
+        return (
+          <FinancialSummaryDashboard
+            slug={slug}
+            workspace="expenses"
+            initialSummary={initialSummary}
+            initialFromDate={initialSummaryFrom ?? initialSummary?.fromDate ?? defaultRange.fromDate}
+            initialToDate={initialSummaryTo ?? initialSummary?.toDate ?? defaultRange.toDate}
+            orgTimezone={orgTimezone}
+            initialError={summaryError}
+            refreshTrigger={summaryRefreshTrigger}
+          />
+        );
+      })()}
 
       {/* Search & Multi-Facet Filter Bar */}
       <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900 space-y-4">
@@ -1450,7 +1489,9 @@ export function ExpensesListView({
                     pendingUploadIntents={detailData.pendingUploadIntents ?? []}
                     canUpload={canCreate || canUpdate}
                     canDelete={canUpdate}
-                    onAttachmentsChanged={() => refreshWorkspace(detailData.expense.id)}
+                    onAttachmentsChanged={() =>
+                      refreshWorkspace(detailData.expense.id, { refreshSummary: false })
+                    }
                   />
                 </>
               ) : null}
@@ -1548,7 +1589,7 @@ export function ExpensesListView({
         canManage={canManageCategories}
         onCategoriesChanged={() => {
           void reloadCategories();
-          router.refresh();
+          void refreshWorkspace();
         }}
       />
 
@@ -1623,7 +1664,7 @@ export function ExpensesListView({
           setSuccessBanner(
             `Created replacement expense ${result.replacementExpenseNumber} and marked original expense as corrected.`
           );
-          router.refresh();
+          await refreshWorkspace();
           await loadExpenseDetail(result.replacementExpenseId, true);
         }}
       />

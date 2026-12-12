@@ -23,6 +23,8 @@ export default async function TenantLayout({ children, params }: TenantLayoutPro
   const context = await getTenantContext(slug);
   const canViewProducts = hasPermission(context, "products:read");
   const canViewInventory = hasPermission(context, "inventory:read");
+  const canViewInvoices = hasPermission(context, "invoices:read");
+  const canViewExpenses = hasPermission(context, "expenses:read");
 
   return (
     <div className="min-h-screen flex flex-col bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100">
@@ -33,6 +35,8 @@ export default async function TenantLayout({ children, params }: TenantLayoutPro
         activeOrganizations={context.activeOrganizations}
         canViewProducts={canViewProducts}
         canViewInventory={canViewInventory}
+        canViewInvoices={canViewInvoices}
+        canViewExpenses={canViewExpenses}
       />
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {children}

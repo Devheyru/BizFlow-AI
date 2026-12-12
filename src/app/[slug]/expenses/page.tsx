@@ -7,9 +7,11 @@ import {
   getExpenseCategoriesAction,
   getExpensesAction,
 } from "@/actions/expense-actions";
+import { getInvoicesExpensesSummaryAction } from "@/actions/financial-summary-actions";
+import { resolveInitialSummaryDateRange } from "@/lib/expenses/summary-helpers";
 import { ExpensesListView } from "@/components/expenses/expenses-list-view";
 import type { ActionResult } from "@/types/auth";
-import type { ExpenseCategory } from "@/types/expenses";
+import type { ExpenseCategory, InvoicesExpensesSummary } from "@/types/expenses";
 
 interface ExpensesPageProps {
   params: Promise<{ slug: string }>;
@@ -43,13 +45,23 @@ export default async function ExpensesPage({ params, searchParams }: ExpensesPag
     hasPermission(context, "expense_categories:read") ||
     hasPermission(context, "expense_categories:manage");
   const canManageCategories = hasPermission(context, "expense_categories:manage");
+  const canViewFinancialSummary = hasPermission(context, "financial_summaries:read");
 
   const currency = context.organization.currency;
-  const defaultExpenseDate = getOrgLocalDateString(context.organization.timezone);
+  const orgTimezone = context.organization.timezone || "UTC";
+  const defaultExpenseDate = getOrgLocalDateString(orgTimezone);
 
   const pageParam = pickOptionalTrimmed(pickString(resolvedSearchParams.page));
   const pageSizeParam = pickOptionalTrimmed(pickString(resolvedSearchParams.pageSize));
   const initialExpenseId = pickOptionalTrimmed(pickString(resolvedSearchParams.expenseId)) ?? null;
+
+  const summaryRange = canViewFinancialSummary
+    ? resolveInitialSummaryDateRange(
+        pickOptionalTrimmed(pickString(resolvedSearchParams.summaryFrom)),
+        pickOptionalTrimmed(pickString(resolvedSearchParams.summaryTo)),
+        orgTimezone
+      )
+    : null;
 
   const query = {
     search: pickString(resolvedSearchParams.search),
@@ -68,9 +80,15 @@ export default async function ExpensesPage({ params, searchParams }: ExpensesPag
     ? getExpenseCategoriesAction(slug, true)
     : Promise.resolve({ success: true, data: [] });
 
-  const [expensesResult, categoriesResult] = await Promise.all([
+  const summaryPromise: Promise<ActionResult<InvoicesExpensesSummary> | null> =
+    canViewFinancialSummary && summaryRange
+      ? getInvoicesExpensesSummaryAction(slug, summaryRange.fromDate, summaryRange.toDate)
+      : Promise.resolve(null);
+
+  const [expensesResult, categoriesResult, summaryResult] = await Promise.all([
     getExpensesAction(slug, query),
     categoriesPromise,
+    summaryPromise,
   ]);
 
   const initialData = expensesResult.success
@@ -91,6 +109,13 @@ export default async function ExpensesPage({ params, searchParams }: ExpensesPag
       ? categoriesResult.error.message
       : null;
 
+  const initialSummary =
+    canViewFinancialSummary && summaryResult?.success ? summaryResult.data : null;
+  const summaryError =
+    canViewFinancialSummary && summaryResult && !summaryResult.success
+      ? summaryResult.error.message
+      : null;
+
   return (
     <div className="container mx-auto py-6 px-4 max-w-7xl">
       <ExpensesListView
@@ -105,6 +130,12 @@ export default async function ExpensesPage({ params, searchParams }: ExpensesPag
         canVoid={canVoid}
         canViewCategories={canViewCategories}
         canManageCategories={canManageCategories}
+        canViewFinancialSummary={canViewFinancialSummary}
+        initialSummary={initialSummary}
+        initialSummaryFrom={summaryRange?.fromDate}
+        initialSummaryTo={summaryRange?.toDate}
+        orgTimezone={canViewFinancialSummary ? orgTimezone : undefined}
+        summaryError={summaryError}
         initialExpenseId={initialExpenseId}
         errorMessage={errorMessage}
       />

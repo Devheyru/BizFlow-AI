@@ -4,10 +4,14 @@ import { createClient } from "@/lib/supabase/server";
 import { getTenantContext } from "@/lib/auth/context";
 import { hasPermission } from "@/lib/auth/permissions";
 import { getInvoicesAction } from "@/actions/invoice-actions";
+import { getInvoicesExpensesSummaryAction } from "@/actions/financial-summary-actions";
+import { resolveInitialSummaryDateRange } from "@/lib/expenses/summary-helpers";
 import {
   InvoicesListView,
   type InvoiceCustomerFilterOption,
 } from "@/components/invoices/invoices-list-view";
+import type { ActionResult } from "@/types/auth";
+import type { InvoicesExpensesSummary } from "@/types/expenses";
 
 interface InvoicesPageProps {
   params: Promise<{ slug: string }>;
@@ -45,10 +49,20 @@ export default async function InvoicesPage({ params, searchParams }: InvoicesPag
   const canCreate = hasPermission(context, "invoices:create");
   const canUpdate = hasPermission(context, "invoices:update");
   const canReadCustomers = hasPermission(context, "customers:read");
+  const canViewFinancialSummary = hasPermission(context, "financial_summaries:read");
   const currency = context.organization.currency;
+  const orgTimezone = context.organization.timezone || "UTC";
 
   const pageParam = pickOptionalTrimmed(pickString(resolvedSearchParams.page));
   const pageSizeParam = pickOptionalTrimmed(pickString(resolvedSearchParams.pageSize));
+
+  const summaryRange = canViewFinancialSummary
+    ? resolveInitialSummaryDateRange(
+        pickOptionalTrimmed(pickString(resolvedSearchParams.summaryFrom)),
+        pickOptionalTrimmed(pickString(resolvedSearchParams.summaryTo)),
+        orgTimezone
+      )
+    : null;
 
   const query = {
     search: pickString(resolvedSearchParams.search),
@@ -91,9 +105,15 @@ export default async function InvoicesPage({ params, searchParams }: InvoicesPag
       })()
     : Promise.resolve<InvoiceCustomerFilterOption[]>([]);
 
-  const [result, loadedCustomers] = await Promise.all([
+  const summaryPromise: Promise<ActionResult<InvoicesExpensesSummary> | null> =
+    canViewFinancialSummary && summaryRange
+      ? getInvoicesExpensesSummaryAction(slug, summaryRange.fromDate, summaryRange.toDate)
+      : Promise.resolve(null);
+
+  const [result, loadedCustomers, summaryResult] = await Promise.all([
     getInvoicesAction(slug, query),
     customerOptionsPromise,
+    summaryPromise,
   ]);
   customerOptions = loadedCustomers;
 
@@ -107,6 +127,13 @@ export default async function InvoicesPage({ params, searchParams }: InvoicesPag
         totalPages: 1,
       };
 
+  const initialSummary =
+    canViewFinancialSummary && summaryResult?.success ? summaryResult.data : null;
+  const summaryError =
+    canViewFinancialSummary && summaryResult && !summaryResult.success
+      ? summaryResult.error.message
+      : null;
+
   return (
     <div className="container mx-auto py-6 px-4 max-w-7xl">
       <InvoicesListView
@@ -115,6 +142,12 @@ export default async function InvoicesPage({ params, searchParams }: InvoicesPag
         currency={currency}
         canCreate={canCreate}
         canUpdate={canUpdate}
+        canViewFinancialSummary={canViewFinancialSummary}
+        initialSummary={initialSummary}
+        initialSummaryFrom={summaryRange?.fromDate}
+        initialSummaryTo={summaryRange?.toDate}
+        orgTimezone={canViewFinancialSummary ? orgTimezone : undefined}
+        summaryError={summaryError}
         customerOptions={customerOptions}
         errorMessage={result.success ? null : result.error.message}
       />

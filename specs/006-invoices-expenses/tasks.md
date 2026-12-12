@@ -173,9 +173,9 @@
 
 **Independent Test**: Load `/invoices` and `/expenses` as Owner/Admin with mixed-period, overdue, cancelled, voided, corrected, and archived-category records verifying exact single-currency KPI totals; confirm Cashier sees neither summary KPIs nor Invoices/Expenses nav links.
 
-- [ ] T061 [P] [US6] Implement `getInvoicesExpensesSummaryAction` (`financial_summaries:read`, date range refinement, RPC `get_invoices_expenses_summary`) in `src/actions/financial-summary-actions.ts`
-- [ ] T062 [P] [US6] Evaluate `invoices:read` & `expenses:read` in tenant layout and render permission-gated `Invoices` & `Expenses` nav links in `src/app/[slug]/layout.tsx`, `src/components/layout/TenantHeader.tsx`, and `src/components/layout/tenant-nav.tsx`
-- [ ] T063 [US6] Wire Period Activity (`from_date`–`to_date`) vs Current Open/Overdue Receivables (`As of Today`) KPI strips and category breakdown into `src/components/invoices/invoices-list-view.tsx` and `src/components/expenses/expenses-list-view.tsx` (depends on `T034`, `T060`, `T061`)
+- [x] T061 [P] [US6] Implement `getInvoicesExpensesSummaryAction` (`financial_summaries:read`, date range refinement, RPC `get_invoices_expenses_summary`) in `src/actions/financial-summary-actions.ts`
+- [x] T062 [P] [US6] Evaluate `invoices:read` & `expenses:read` in tenant layout and render permission-gated `Invoices` & `Expenses` nav links in `src/app/[slug]/layout.tsx`, `src/components/layout/TenantHeader.tsx`, and `src/components/layout/tenant-nav.tsx`
+- [x] T063 [US6] Wire Period Activity (`from_date`–`to_date`) vs Current Open/Overdue Receivables (`As of Today`) KPI strips and category breakdown into `src/components/invoices/invoices-list-view.tsx` and `src/components/expenses/expenses-list-view.tsx` (depends on `T034`, `T060`, `T061`)
 
 **Checkpoint**: User Story 6 operational summaries and navigation complete; **all P0 application workflows (`US1`–`US6`) are ready**.
 
