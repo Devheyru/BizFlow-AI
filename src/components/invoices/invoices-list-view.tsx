@@ -17,12 +17,15 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { FinancialSummaryDashboard } from "@/components/financials/financial-summary-dashboard";
+import { resolveDefaultSummaryDateRange } from "@/lib/expenses/summary-helpers";
 import { formatCurrency } from "@/lib/inventory/formatters";
 import {
   OVERDUE_BADGE_CLASS,
   formatCalendarDate,
   getInvoiceStatusBadge,
 } from "@/lib/invoices/formatters";
+import type { InvoicesExpensesSummary } from "@/types/expenses";
 import type { InvoiceStatus, PaginatedInvoicesList } from "@/types/invoices";
 
 export interface InvoiceCustomerFilterOption {
@@ -37,6 +40,12 @@ export interface InvoicesListViewProps {
   currency: string;
   canCreate: boolean;
   canUpdate: boolean;
+  canViewFinancialSummary?: boolean;
+  initialSummary?: InvoicesExpensesSummary | null;
+  initialSummaryFrom?: string;
+  initialSummaryTo?: string;
+  orgTimezone?: string;
+  summaryError?: string | null;
   customerOptions?: InvoiceCustomerFilterOption[];
   errorMessage?: string | null;
 }
@@ -57,6 +66,12 @@ export function InvoicesListView({
   currency,
   canCreate,
   canUpdate,
+  canViewFinancialSummary = false,
+  initialSummary = null,
+  initialSummaryFrom,
+  initialSummaryTo,
+  orgTimezone = "UTC",
+  summaryError = null,
   customerOptions = [],
   errorMessage = null,
 }: InvoicesListViewProps) {
@@ -272,6 +287,22 @@ export function InvoicesListView({
           </div>
         </div>
       )}
+
+      {/* Phase 8 Operational Summary Dashboard (T063, financial_summaries:read only) */}
+      {canViewFinancialSummary === true && (() => {
+        const defaultRange = resolveDefaultSummaryDateRange(orgTimezone);
+        return (
+          <FinancialSummaryDashboard
+            slug={slug}
+            workspace="invoices"
+            initialSummary={initialSummary}
+            initialFromDate={initialSummaryFrom ?? initialSummary?.fromDate ?? defaultRange.fromDate}
+            initialToDate={initialSummaryTo ?? initialSummary?.toDate ?? defaultRange.toDate}
+            orgTimezone={orgTimezone}
+            initialError={summaryError}
+          />
+        );
+      })()}
 
       {/* Search, Status Tabs & FR-010 Filters */}
       <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-gray-900 space-y-4">
