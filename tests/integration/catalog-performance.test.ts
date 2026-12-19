@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { Client as PgClient } from "pg";
+import { cleanupIsolatedSalesAndCatalogData } from "../helpers/safe-cleanup";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:54321";
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -139,6 +140,9 @@ describe("T058: Catalog Performance & Scalability Benchmarking (FR-026, FR-027, 
       [orgId, ownerUserId]
     );
 
+    // Update statistics on products before inserting product_costs so FK validation uses index plans
+    await pgClient.query(`ANALYZE public.products;`);
+
     // 6. Seed 10,000 confidential cost records in batch
     await pgClient.query(
       `INSERT INTO public.product_costs (product_id, organization_id, cost_price)
@@ -160,25 +164,7 @@ describe("T058: Catalog Performance & Scalability Benchmarking (FR-026, FR-027, 
   }, 120000);
 
   afterAll(async () => {
-    try {
-      if (orgId) {
-        await pgClient.query(`DELETE FROM public.product_costs WHERE organization_id = $1`, [orgId]);
-        await pgClient.query(`DELETE FROM public.products WHERE organization_id = $1`, [orgId]);
-        await pgClient.query(`DELETE FROM public.product_categories WHERE organization_id = $1`, [orgId]);
-        await pgClient.query(`DELETE FROM public.organization_audit_events WHERE organization_id = $1`, [orgId]);
-        await pgClient.query(`ALTER TABLE public.organization_memberships DISABLE TRIGGER trg_check_owner_invariant`);
-        await pgClient.query(`DELETE FROM public.organization_memberships WHERE organization_id = $1`, [orgId]);
-        await pgClient.query(`ALTER TABLE public.organization_memberships ENABLE TRIGGER trg_check_owner_invariant`);
-        await pgClient.query(`DELETE FROM public.organizations WHERE id = $1`, [orgId]);
-      }
-      if (ownerUserId) {
-        await adminClient.auth.admin.deleteUser(ownerUserId);
-      }
-    } catch (_) {}
-
-    await pgClient.end();
-
-    // Log benchmark summary table
+    // Log benchmark summary table before teardown
     console.log("\n==========================================================================");
     console.log("FEATURE 003 CATALOG PERFORMANCE BENCHMARK RESULTS (10,000 PRODUCTS, 50 CATEGORIES)");
     console.log("==========================================================================");
@@ -192,6 +178,14 @@ describe("T058: Catalog Performance & Scalability Benchmarking (FR-026, FR-027, 
       );
     }
     console.log("==========================================================================\n");
+
+    await cleanupIsolatedSalesAndCatalogData({
+      pgClient,
+      adminClient,
+      orgIds: orgId ? [orgId] : [],
+      nonOwnerUserIds: [],
+      allCreatedUserIds: ownerUserId ? [ownerUserId] : [],
+    });
   }, 120000);
 
   it("1. Barcode Lookup: DB p95 < 100ms, E2E p95 < 400ms (N = 100)", { timeout: 120000 }, async () => {
@@ -591,5 +585,123 @@ describe("T058: Catalog Performance & Scalability Benchmarking (FR-026, FR-027, 
     `, [orgId, categoryIds[0]]);
     const catPlanText = catPlan.rows.map((r) => r["QUERY PLAN"]).join("\n");
     expect(catPlanText).toMatch(/Index Scan.*idx_products_org_status_cat/i);
+  });
+
+  it("7. Safe Cleanup & Trigger Invariant Regression: dependency-ordered cleanup preserves triggers and tenant isolation", async () => {
+    const trigRes = await pgClient.query(
+      `SELECT tgenabled FROM pg_trigger
+       WHERE tgrelid = 'public.organization_memberships'::regclass
+         AND tgname = 'trg_check_owner_invariant'
+         AND NOT tgisinternal;`
+    );
+    expect(trigRes.rows[0]?.tgenabled).toBe("O");
+
+    const roleRes = await pgClient.query(`SHOW session_replication_role;`);
+    expect(roleRes.rows[0]?.session_replication_role).toBe("origin");
+
+    // Verify sole active owner membership deletion fails with P0002 (trigger active)
+    await expect(
+      pgClient.query(
+        `DELETE FROM public.organization_memberships WHERE organization_id = $1 AND role = 'owner';`,
+        [orgId]
+      )
+    ).rejects.toThrow(/Cannot remove or demote the last active owner/i);
+
+    // Seed an isolated sub-test organization with non-owner member and catalog rows
+    const subTs = Date.now();
+    const { data: subOwnerRes, error: subOwnerErr } = await adminClient.auth.admin.createUser({
+      email: `perf_cleanup_owner_${subTs}@bizflow-bench.internal`,
+      password: testPassword,
+      email_confirm: true,
+    });
+    if (subOwnerErr || !subOwnerRes.user) throw new Error("Failed to seed cleanup sub-owner");
+    const subOwnerId = subOwnerRes.user.id;
+
+    const { data: subCashierRes, error: subCashierErr } = await adminClient.auth.admin.createUser({
+      email: `perf_cleanup_cashier_${subTs}@bizflow-bench.internal`,
+      password: testPassword,
+      email_confirm: true,
+    });
+    if (subCashierErr || !subCashierRes.user) throw new Error("Failed to seed cleanup sub-cashier");
+    const subCashierId = subCashierRes.user.id;
+
+    await pgClient.query(
+      `INSERT INTO public.profiles (id, first_name, last_name)
+       VALUES ($1, 'Sub', 'Owner'), ($2, 'Sub', 'Cashier')
+       ON CONFLICT (id) DO NOTHING;`,
+      [subOwnerId, subCashierId]
+    );
+
+    const subOrgRes = await pgClient.query(
+      `INSERT INTO public.organizations (name, slug, business_type, country, currency, timezone, created_by)
+       VALUES ($1, $2, 'retail', 'US', 'USD', 'UTC', $3) RETURNING id;`,
+      [`Sub Cleanup Org ${subTs}`, `sub-cleanup-${subTs}`, subOwnerId]
+    );
+    const subOrgId: string = subOrgRes.rows[0].id;
+
+    await pgClient.query(
+      `INSERT INTO public.organization_memberships (organization_id, user_id, role, status)
+       VALUES ($1, $2, 'owner', 'active'), ($1, $3, 'cashier', 'active');`,
+      [subOrgId, subOwnerId, subCashierId]
+    );
+
+    const subCatRes = await pgClient.query(
+      `INSERT INTO public.product_categories (organization_id, name, created_by, updated_by)
+       VALUES ($1, 'Sub Cat', $2, $2) RETURNING id;`,
+      [subOrgId, subOwnerId]
+    );
+    const subProdRes = await pgClient.query(
+      `INSERT INTO public.products (organization_id, name, sku, barcode, category_id, selling_price, unit_of_measure, status, version, created_by, updated_by)
+       VALUES ($1, 'Sub Product', $2, $3, $4, 15.00, 'unit', 'active', 1, $5, $5) RETURNING id;`,
+      [subOrgId, `SUB-SKU-${subTs}`, `SUBBAR${subTs}`, subCatRes.rows[0].id, subOwnerId]
+    );
+    await pgClient.query(
+      `INSERT INTO public.product_costs (product_id, organization_id, cost_price) VALUES ($1, $2, 6.50);`,
+      [subProdRes.rows[0].id, subOrgId]
+    );
+
+    const subPgClient = new PgClient({ connectionString: dbUrl });
+    await subPgClient.connect();
+
+    await cleanupIsolatedSalesAndCatalogData({
+      pgClient: subPgClient,
+      adminClient,
+      orgIds: [subOrgId],
+      nonOwnerUserIds: [subCashierId],
+      allCreatedUserIds: [subOwnerId, subCashierId],
+    });
+
+    // Verify sub-org domain data & non-owner membership deleted while main benchmark org stays untouched
+    const subCounts = await pgClient.query(
+      `SELECT
+         (SELECT COUNT(*)::int FROM public.product_costs WHERE organization_id = $1) AS costs,
+         (SELECT COUNT(*)::int FROM public.inventory WHERE organization_id = $1) AS inv,
+         (SELECT COUNT(*)::int FROM public.products WHERE organization_id = $1) AS prods,
+         (SELECT COUNT(*)::int FROM public.product_categories WHERE organization_id = $1) AS cats,
+         (SELECT COUNT(*)::int FROM public.organization_memberships WHERE organization_id = $1 AND role <> 'owner') AS non_owners,
+         (SELECT COUNT(*)::int FROM public.organization_memberships WHERE organization_id = $1 AND role = 'owner') AS owners,
+         (SELECT COUNT(*)::int FROM public.products WHERE organization_id = $2) AS main_prods;`,
+      [subOrgId, orgId]
+    );
+    expect(subCounts.rows[0]).toEqual({
+      costs: 0,
+      inv: 0,
+      prods: 0,
+      cats: 0,
+      non_owners: 0,
+      owners: 1,
+      main_prods: 10000,
+    });
+
+    // Trigger remains active and replication role stays origin after cleanup
+    const postTrigRes = await pgClient.query(
+      `SELECT tgenabled FROM pg_trigger
+       WHERE tgrelid = 'public.organization_memberships'::regclass
+         AND tgname = 'trg_check_owner_invariant'
+         AND NOT tgisinternal;`
+    );
+    expect(postTrigRes.rows[0]?.tgenabled).toBe("O");
+    const postRoleRes = await pgClient.query(`SHOW session_replication_role;`);
+    expect(postRoleRes.rows[0]?.session_replication_role).toBe("origin");
   });
 });

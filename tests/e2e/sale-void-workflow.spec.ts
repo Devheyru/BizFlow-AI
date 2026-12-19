@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { Client as PgClient } from "pg";
 import { randomUUID } from "node:crypto";
+import { cleanupIsolatedSalesAndCatalogData } from "../helpers/safe-cleanup";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:54321";
 const serviceRoleKey =
@@ -233,33 +234,13 @@ test.describe("Feature 005 — Phase 6 E2E: Sale Void & Cancellation Workflow (T
   });
 
   test.afterAll(async () => {
-    if (pgClient) {
-      try {
-        await pgClient.query(`SET session_replication_role = 'replica';`);
-        await pgClient.query(`DELETE FROM public.refunds WHERE organization_id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.sale_returns WHERE organization_id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.payments WHERE organization_id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.sale_items WHERE organization_id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.sales WHERE organization_id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.stock_movements WHERE organization_id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.inventory WHERE organization_id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.products WHERE organization_id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.customers WHERE organization_id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.organization_tax_settings WHERE organization_id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.organization_memberships WHERE organization_id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.organizations WHERE id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`SET session_replication_role = 'origin';`);
-      } catch (_) {}
-      try {
-        await pgClient.end();
-      } catch (_) {}
-    }
-
-    for (const uid of createdUserIds) {
-      try {
-        await adminClient.auth.admin.deleteUser(uid);
-      } catch (_) {}
-    }
+    await cleanupIsolatedSalesAndCatalogData({
+      pgClient,
+      adminClient,
+      orgIds: createdOrgIds,
+      nonOwnerUserIds: cashierId ? [cashierId] : [],
+      allCreatedUserIds: createdUserIds,
+    });
   });
 
   async function signIn(page: any, email: string) {
@@ -344,10 +325,23 @@ test.describe("Feature 005 — Phase 6 E2E: Sale Void & Cancellation Workflow (T
     // Switch to Returns & Refunds tab
     await page.getByRole("button", { name: /Returns & Refunds/i }).click();
 
-    // Verify void reversal record is displayed
+    // Verify void reversal record and reimbursement lifecycle are displayed cleanly
+    const voidReversalCard = page
+      .locator("div")
+      .filter({ has: page.getByRole("heading", { name: /Void Reversal Reimbursements/i }) })
+      .filter({ has: page.getByText("$44.00") })
+      .filter({ hasNot: page.getByRole("heading", { name: /Reimbursement Lifecycle Management/i }) });
     await expect(page.getByRole("heading", { name: /Void Reversal Reimbursements/i })).toBeVisible();
-    await expect(page.getByText("Completed")).toBeVisible();
-    await expect(page.locator("span.font-semibold", { hasText: "$44.00" })).toBeVisible();
+    await expect(voidReversalCard.getByText("Completed", { exact: true })).toBeVisible();
+    await expect(voidReversalCard.getByText("$44.00")).toBeVisible();
+
+    const reimbursementCard = page
+      .locator("div")
+      .filter({ has: page.getByRole("heading", { name: /Reimbursement Lifecycle Management/i }) })
+      .filter({ has: page.getByText(/Cash Refund/i) })
+      .filter({ hasNot: page.getByRole("heading", { name: /Void Reversal Reimbursements/i }) });
+    await expect(reimbursementCard.getByText("Completed", { exact: true })).toBeVisible();
+    await expect(reimbursementCard.getByText("$44.00")).toBeVisible();
   });
 
   test("3. Authorized Owner: Void Split Sale with Reversal Reference (Req 4, 5, 6)", async ({
@@ -392,10 +386,25 @@ test.describe("Feature 005 — Phase 6 E2E: Sale Void & Cancellation Workflow (T
     await page.getByRole("button", { name: /Returns & Refunds/i }).click();
 
     // Verify both reversals appear: Cash completed, Card pending with reference
-    await expect(page.getByText(/Void Reversal Reimbursements/i)).toBeVisible();
-    await expect(page.getByText(/REV-E2E-998877/i)).toBeVisible();
-    await expect(page.getByText("$20.00")).toBeVisible();
-    await expect(page.getByText("$24.00")).toBeVisible();
+    const voidReversalCard = page
+      .locator("div")
+      .filter({ has: page.getByRole("heading", { name: /Void Reversal Reimbursements/i }) })
+      .filter({ has: page.getByText("$20.00") })
+      .filter({ hasNot: page.getByRole("heading", { name: /Reimbursement Lifecycle Management/i }) });
+    await expect(voidReversalCard.getByText("(Ref: REV-E2E-998877)")).toBeVisible();
+    await expect(voidReversalCard.getByText("$20.00")).toBeVisible();
+    await expect(voidReversalCard.getByText("$24.00")).toBeVisible();
+    await expect(voidReversalCard.getByText("Completed", { exact: true })).toBeVisible();
+    await expect(voidReversalCard.getByText("Pending Confirmation", { exact: true })).toBeVisible();
+
+    const reimbursementCard = page
+      .locator("div")
+      .filter({ has: page.getByRole("heading", { name: /Reimbursement Lifecycle Management/i }) })
+      .filter({ has: page.getByText(/Card Refund/i) })
+      .filter({ hasNot: page.getByRole("heading", { name: /Void Reversal Reimbursements/i }) });
+    await expect(reimbursementCard.locator("code", { hasText: "REV-E2E-998877" })).toBeVisible();
+    await expect(reimbursementCard.getByText("$20.00")).toBeVisible();
+    await expect(reimbursementCard.getByText("$24.00")).toBeVisible();
   });
 
   test("4. Failed Void Request: Meaningful error displayed, no false success, and transaction atomicity", async ({
