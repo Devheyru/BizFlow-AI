@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { Client as PgClient } from "pg";
 import { randomUUID } from "node:crypto";
+import { cleanupIsolatedSalesAndCatalogData } from "../helpers/safe-cleanup";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:54321";
 const serviceRoleKey =
@@ -17,6 +18,7 @@ const adminClient = createClient(supabaseUrl, serviceRoleKey, {
 });
 
 test.describe("Feature 005 â€” Phase 7 E2E: Sale Return & Refund Workflow (T069â€“T071, US4)", () => {
+  test.describe.configure({ mode: "serial" });
   let pgClient: PgClient;
   const createdUserIds: string[] = [];
   const createdOrgIds: string[] = [];
@@ -208,34 +210,13 @@ test.describe("Feature 005 â€” Phase 7 E2E: Sale Return & Refund Workflow (T069â
   });
 
   test.afterAll(async () => {
-    if (pgClient) {
-      try {
-        await pgClient.query(`SET session_replication_role = 'replica';`);
-        await pgClient.query(`DELETE FROM public.refunds WHERE organization_id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.sale_return_items WHERE return_id IN (SELECT id FROM public.sale_returns WHERE organization_id = ANY($1::uuid[]));`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.sale_returns WHERE organization_id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.payments WHERE organization_id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.sale_items WHERE organization_id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.sales WHERE organization_id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.stock_movements WHERE organization_id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.inventory WHERE organization_id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.products WHERE organization_id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.customers WHERE organization_id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.organization_tax_settings WHERE organization_id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.organization_memberships WHERE organization_id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`DELETE FROM public.organizations WHERE id = ANY($1::uuid[]);`, [createdOrgIds]);
-        await pgClient.query(`SET session_replication_role = 'origin';`);
-      } catch (_) {}
-      try {
-        await pgClient.end();
-      } catch (_) {}
-    }
-
-    for (const uid of createdUserIds) {
-      try {
-        await adminClient.auth.admin.deleteUser(uid);
-      } catch (_) {}
-    }
+    await cleanupIsolatedSalesAndCatalogData({
+      pgClient,
+      adminClient,
+      orgIds: createdOrgIds,
+      nonOwnerUserIds: cashierId ? [cashierId] : [],
+      allCreatedUserIds: createdUserIds,
+    });
   });
 
   async function signIn(page: any, email: string) {
@@ -334,10 +315,22 @@ test.describe("Feature 005 â€” Phase 7 E2E: Sale Return & Refund Workflow (T069â
     // Switch to Returns & Refunds tab
     await page.getByRole("button", { name: /Returns & Refunds/i }).click();
 
-    // Verify return record is displayed
-    await expect(page.getByText(/Customer returned 1 item due to wrong color/i)).toBeVisible();
-    await expect(page.getByText(/Restocked/i)).toBeVisible();
-    await expect(page.getByText(/Completed/i)).toBeVisible();
+    // Verify return record and reimbursement lifecycle status are displayed cleanly in their cards
+    const returnCard = page
+      .locator("div")
+      .filter({ has: page.getByText(/Customer returned 1 item due to wrong color/i) })
+      .filter({ has: page.getByText("Completed", { exact: true }) })
+      .filter({ hasNot: page.getByRole("heading", { name: /Reimbursement Lifecycle Management/i }) });
+    await expect(returnCard.getByText(/Customer returned 1 item due to wrong color/i)).toBeVisible();
+    await expect(returnCard.getByText(/Restocked/i)).toBeVisible();
+    await expect(returnCard.getByText("Completed", { exact: true })).toBeVisible();
+
+    const reimbursementCard = page
+      .locator("div")
+      .filter({ has: page.getByRole("heading", { name: /Reimbursement Lifecycle Management/i }) })
+      .filter({ has: page.getByText(/Cash Refund/i) })
+      .filter({ hasNot: page.getByRole("heading", { name: /^RET-/i }) });
+    await expect(reimbursementCard.getByText("Completed", { exact: true })).toBeVisible();
   });
 
   test("4. Authorized Owner: Process return on card sale with pending refund", async ({ page }) => {
@@ -371,8 +364,24 @@ test.describe("Feature 005 â€” Phase 7 E2E: Sale Return & Refund Workflow (T069â
     // Switch to Returns tab
     await page.getByRole("button", { name: /Returns & Refunds/i }).click();
 
-    // Verify pending confirmation badge
-    await expect(page.getByText(/Pending Confirmation/i)).toBeVisible();
+    // Verify pending confirmation status in both Reimbursement Lifecycle and Return cards
+    const cardReturnReason = /Full card return for defective shipment/i;
+    const reimbursementCard = page
+      .locator("div")
+      .filter({ has: page.getByRole("heading", { name: /Reimbursement Lifecycle Management/i }) })
+      .filter({ has: page.getByText(/Card Refund/i) })
+      .filter({ hasNot: page.getByRole("heading", { name: /^RET-/i }) });
+    await expect(reimbursementCard.getByText("1 pending confirmation", { exact: true })).toBeVisible();
+    await expect(reimbursementCard.getByText("Pending Confirmation", { exact: true })).toBeVisible();
+    await expect(reimbursementCard.locator("code", { hasText: "ARN-E2E-CARD-REV" })).toBeVisible();
+
+    const cardReturnCard = page
+      .locator("div")
+      .filter({ has: page.getByText(cardReturnReason) })
+      .filter({ has: page.getByText("Pending Confirmation", { exact: true }) })
+      .filter({ hasNot: page.getByRole("heading", { name: /Reimbursement Lifecycle Management/i }) });
+    await expect(cardReturnCard.getByText("Pending Confirmation", { exact: true })).toBeVisible();
+    await expect(cardReturnCard.getByText("(Ref: ARN-E2E-CARD-REV)")).toBeVisible();
   });
 
   test("5. Authorized Owner: Process return WITHOUT restocking (leaves inventory unchanged, sets Returned status)", async ({

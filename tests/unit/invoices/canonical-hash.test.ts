@@ -552,5 +552,46 @@ describe("Feature 006 Canonical JSONB Serialization & Hashing (T027)", () => {
         currency: "CLF",
       })
     ).toContain('"amount": "9999999999.9999"');
+
+    // Reference normalization trims outer whitespace without folding case or stripping separators
+    const refTrimA = computeRecordInvoicePaymentHashSync({
+      orgId: ORG_ID,
+      invoiceId: INV_ID,
+      paymentMethod: "card",
+      amount: 25,
+      paymentDate: "2026-11-30",
+      referenceNo: "  TX-100  ",
+      currency: "USD",
+    });
+    const refTrimB = computeRecordInvoicePaymentHashSync({
+      orgId: ORG_ID,
+      invoiceId: INV_ID,
+      paymentMethod: "card",
+      amount: 25,
+      paymentDate: "2026-11-30",
+      referenceNo: "TX-100",
+      currency: "USD",
+    });
+    const refLower = computeRecordInvoicePaymentHashSync({
+      orgId: ORG_ID,
+      invoiceId: INV_ID,
+      paymentMethod: "card",
+      amount: 25,
+      paymentDate: "2026-11-30",
+      referenceNo: "tx-100",
+      currency: "USD",
+    });
+    const refNoDash = computeRecordInvoicePaymentHashSync({
+      orgId: ORG_ID,
+      invoiceId: INV_ID,
+      paymentMethod: "card",
+      amount: 25,
+      paymentDate: "2026-11-30",
+      referenceNo: "TX100",
+      currency: "USD",
+    });
+    expect(refTrimA).toBe(refTrimB);
+    expect(refTrimA).not.toBe(refLower);
+    expect(refTrimA).not.toBe(refNoDash);
   });
 });

@@ -464,6 +464,8 @@ describe("Feature 006 Financial Calculation Engine & Overdue Derivation (T028)",
       expect(getOrgLocalDateString("Asia/Tokyo", instant)).toBe("2026-12-01");
 
       expect(computeIsOverdue("issued", "2026-11-30", "America/New_York", instant)).toBe(false);
+      expect(computeIsOverdue("partially_paid", "2026-11-30", "America/New_York", instant)).toBe(false);
+      expect(computeIsOverdue("issued", "2026-12-01", "Asia/Tokyo", instant)).toBe(false);
       expect(computeIsOverdue("issued", "2026-11-30", "Asia/Tokyo", instant)).toBe(true);
       expect(computeIsOverdue("partially_paid", "2026-11-30", "Asia/Tokyo", instant)).toBe(true);
     });

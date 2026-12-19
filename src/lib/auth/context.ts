@@ -1,7 +1,14 @@
+import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { getUserActiveOrganizations } from "@/lib/auth/guards";
-import type { OrganizationSummary, PermissionKey, TenantContext } from "@/types/auth";
+import type {
+  Organization,
+  OrganizationMembership,
+  OrganizationSummary,
+  PermissionKey,
+  TenantContext,
+} from "@/types/auth";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type TenantResolutionError =
@@ -66,6 +73,20 @@ export function assertResolvedTenantContext(context: TenantContext): TenantConte
  * 5. Resolves user's actual database role (`membership.role`).
  * 6. Resolves authoritative permissions: Owner receives all registered permissions; other roles query role_permissions.
  */
+type TenantContextRpcPayload =
+  | { status: "unauthenticated" | "no_organizations" | "not_found" | "forbidden" }
+  | {
+      status: "ok";
+      active_organizations: OrganizationSummary[];
+      organization: Organization;
+      membership: OrganizationMembership;
+      permissions: PermissionKey[];
+    };
+
+const getRequestTenantCache = cache(
+  () => new Map<string, Promise<TenantResolutionResult>>()
+);
+
 export async function resolveTenantContext(
   slug: string,
   options?: {
@@ -73,91 +94,175 @@ export async function resolveTenantContext(
     getUserActiveOrganizations?: (userId: string) => Promise<OrganizationSummary[]>;
   }
 ): Promise<TenantResolutionResult> {
+  const cleanSlug = typeof slug === "string" ? slug.trim() : "";
+  if (options?.supabaseClient || options?.getUserActiveOrganizations) {
+    return resolveTenantContextUncached(cleanSlug, options);
+  }
+
+  const requestCache = getRequestTenantCache();
+  const cached = requestCache.get(cleanSlug);
+  if (cached) {
+    return cached;
+  }
+
+  const pending = resolveTenantContextUncached(cleanSlug).catch((err) => {
+    requestCache.delete(cleanSlug);
+    throw err;
+  });
+  requestCache.set(cleanSlug, pending);
+  return pending;
+}
+
+async function resolveTenantContextUncached(
+  cleanSlug: string,
+  options?: {
+    supabaseClient?: SupabaseClient;
+    getUserActiveOrganizations?: (userId: string) => Promise<OrganizationSummary[]>;
+  }
+): Promise<TenantResolutionResult> {
   const supabase = options?.supabaseClient || (await createClient());
 
-  // 1. Resolve authenticated user identity using auth.getUser() (FR-013)
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: "unauthenticated" };
-  }
-
-  // 2. Enforce email verification (FR-003, Principle I)
-  if (!user.email_confirmed_at) {
-    return { ok: false, error: "unverified" };
-  }
-
-  const cleanSlug = typeof slug === "string" ? slug.trim() : "";
-  if (!cleanSlug) {
-    return { ok: false, error: "not_found" };
-  }
-
-  // 3. Resolve user's active organizations with RLS
-  const loadActiveOrganizations =
-    options?.getUserActiveOrganizations ?? getUserActiveOrganizations;
-  const activeOrganizations = await loadActiveOrganizations(user.id);
-  if (activeOrganizations.length === 0) {
-    return { ok: false, error: "no_organizations" };
-  }
-
-  // 4. Resolve requested organization by slug (enforcing RLS & active status)
-  const { data: organization, error: orgError } = await supabase
-    .from("organizations")
-    .select("*")
-    .eq("slug", cleanSlug)
-    .eq("is_active", true)
-    .maybeSingle();
-
-  if (orgError || !organization || organization.is_active !== true) {
-    return { ok: false, error: "not_found" };
-  }
-
-  // 5. Verify active membership and resolve actual role (FR-013)
-  const { data: membership, error: memError } = await supabase
-    .from("organization_memberships")
-    .select("*")
-    .eq("organization_id", organization.id)
-    .eq("user_id", user.id)
-    .eq("status", "active")
-    .maybeSingle();
-
-  if (
-    memError ||
-    !membership ||
-    membership.status !== "active" ||
-    membership.organization_id !== organization.id ||
-    membership.user_id !== user.id
-  ) {
-    return { ok: false, error: "forbidden" };
-  }
-
-  // 6. Authoritative Permission Resolution (FR-033, FR-034, Principle IV)
-  // Evaluates directly against the database with fail-closed semantics
+  let user;
+  let activeOrganizations: OrganizationSummary[];
+  let organization: Organization;
+  let membership: OrganizationMembership;
   let permissions: PermissionKey[] = [];
-  if (membership.role === "owner") {
-    // Owner dynamically receives all registered permissions from the catalog
-    const { data: dbPerms, error: permsErr } = await supabase
-      .from("permissions")
-      .select("id");
 
-    if (permsErr || !dbPerms) {
+  if (options?.supabaseClient || options?.getUserActiveOrganizations) {
+    // 1. Resolve authenticated user identity using auth.getUser() (FR-013)
+    const {
+      data: { user: authUser },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !authUser) {
+      return { ok: false, error: "unauthenticated" };
+    }
+
+    // 2. Enforce email verification (FR-003, Principle I)
+    if (!authUser.email_confirmed_at) {
+      return { ok: false, error: "unverified" };
+    }
+
+    if (!cleanSlug) {
+      return { ok: false, error: "not_found" };
+    }
+
+    user = authUser;
+
+    // Test / custom-injector path: preserve exact mockable call sequence
+    const loadActiveOrganizations =
+      options.getUserActiveOrganizations ?? getUserActiveOrganizations;
+    activeOrganizations = await loadActiveOrganizations(user.id);
+    if (activeOrganizations.length === 0) {
+      return { ok: false, error: "no_organizations" };
+    }
+
+    const { data: orgData, error: orgError } = await supabase
+      .from("organizations")
+      .select("*")
+      .eq("slug", cleanSlug)
+      .eq("is_active", true)
+      .maybeSingle();
+
+    if (orgError || !orgData || orgData.is_active !== true) {
+      return { ok: false, error: "not_found" };
+    }
+
+    const { data: memData, error: memError } = await supabase
+      .from("organization_memberships")
+      .select("*")
+      .eq("organization_id", orgData.id)
+      .eq("user_id", user.id)
+      .eq("status", "active")
+      .maybeSingle();
+
+    if (
+      memError ||
+      !memData ||
+      memData.status !== "active" ||
+      memData.organization_id !== orgData.id ||
+      memData.user_id !== user.id
+    ) {
       return { ok: false, error: "forbidden" };
     }
-    permissions = dbPerms.map((p) => p.id as PermissionKey);
+
+    organization = orgData;
+    membership = memData;
+
+    // Authoritative Permission Resolution (FR-033, FR-034, Principle IV)
+    if (membership.role === "owner") {
+      const { data: dbPerms, error: permsErr } = await supabase
+        .from("permissions")
+        .select("id");
+
+      if (permsErr || !dbPerms) {
+        return { ok: false, error: "forbidden" };
+      }
+      permissions = dbPerms.map((p) => p.id as PermissionKey);
+    } else {
+      const { data: rolePerms, error: rolePermsErr } = await supabase
+        .from("role_permissions")
+        .select("permission_id")
+        .eq("role", membership.role);
+
+      if (rolePermsErr || !rolePerms) {
+        return { ok: false, error: "forbidden" };
+      }
+      permissions = rolePerms.map((rp) => rp.permission_id as PermissionKey);
+    }
   } else {
-    // Non-owner roles evaluate from role_permissions schema in the database
-    const { data: rolePerms, error: rolePermsErr } = await supabase
-      .from("role_permissions")
-      .select("permission_id")
-      .eq("role", membership.role);
+    // Production fast path: verify user via getUser() then single SECURITY INVOKER RPC
+    const {
+      data: { user: authUser },
+      error: authError,
+    } = await supabase.auth.getUser();
 
-    if (rolePermsErr || !rolePerms) {
+    if (authError || !authUser) {
+      return { ok: false, error: "unauthenticated" };
+    }
+
+    if (!authUser.email_confirmed_at) {
+      return { ok: false, error: "unverified" };
+    }
+
+    if (!cleanSlug) {
+      return { ok: false, error: "not_found" };
+    }
+
+    user = authUser;
+
+    const { data: rpcPayload, error: rpcError } = await supabase.rpc(
+      "get_tenant_context_payload",
+      { p_slug: cleanSlug }
+    );
+    if (rpcError || !rpcPayload || typeof rpcPayload !== "object") {
       return { ok: false, error: "forbidden" };
     }
-    permissions = rolePerms.map((rp) => rp.permission_id as PermissionKey);
+
+    const payload = rpcPayload as TenantContextRpcPayload;
+    if (payload.status !== "ok") {
+      return { ok: false, error: payload.status };
+    }
+
+    if (
+      !Array.isArray(payload.active_organizations) ||
+      payload.active_organizations.length === 0 ||
+      !payload.organization ||
+      payload.organization.is_active !== true ||
+      !payload.membership ||
+      payload.membership.status !== "active" ||
+      payload.membership.organization_id !== payload.organization.id ||
+      payload.membership.user_id !== user.id ||
+      !Array.isArray(payload.permissions)
+    ) {
+      return { ok: false, error: "forbidden" };
+    }
+
+    activeOrganizations = payload.active_organizations;
+    organization = payload.organization;
+    membership = payload.membership;
+    permissions = payload.permissions;
   }
 
   const resolvedContext: TenantContext = {

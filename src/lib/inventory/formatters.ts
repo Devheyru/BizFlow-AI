@@ -16,6 +16,32 @@ export function isDiscreteUom(uom: string | null | undefined): boolean {
   return DISCRETE_UOMS.has(uom.toLowerCase().trim());
 }
 
+const integerQuantityFormatter = new Intl.NumberFormat("en-US", {
+  maximumFractionDigits: 0,
+});
+
+const fractionalQuantityFormatter = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 4,
+});
+
+const currencyFormatterCache = new Map<string, Intl.NumberFormat>();
+
+function getCachedCurrencyFormatter(currencyCode: string, exponent: number): Intl.NumberFormat {
+  const key = `${currencyCode}:${exponent}`;
+  let formatter = currencyFormatterCache.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: currencyCode,
+      minimumFractionDigits: exponent,
+      maximumFractionDigits: exponent,
+    });
+    currencyFormatterCache.set(key, formatter);
+  }
+  return formatter;
+}
+
 /**
  * Normalizes and formats a stock quantity:
  * - If discrete (e.g. piece, box, pair, pack), formats as an integer with thousand separators.
@@ -34,15 +60,10 @@ export function formatStockQuantity(
   }
 
   if (isDiscrete || Number.isInteger(num)) {
-    return new Intl.NumberFormat("en-US", {
-      maximumFractionDigits: 0,
-    }).format(Math.round(num));
+    return integerQuantityFormatter.format(Math.round(num));
   }
 
-  return new Intl.NumberFormat("en-US", {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 4,
-  }).format(num);
+  return fractionalQuantityFormatter.format(num);
 }
 
 /**
@@ -105,12 +126,7 @@ export function formatCurrency(
 
   const exponent = getCurrencyExponent(currency);
   try {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: currency.toUpperCase(),
-      minimumFractionDigits: exponent,
-      maximumFractionDigits: exponent,
-    }).format(num);
+    return getCachedCurrencyFormatter(currency.toUpperCase(), exponent).format(num);
   } catch {
     return `$${num.toFixed(exponent)}`;
   }

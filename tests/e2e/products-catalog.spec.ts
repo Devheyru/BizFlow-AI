@@ -153,8 +153,12 @@ test.describe("T057: Complete Product Catalog Retail Journey E2E (FR-001–FR-04
     // Submit Registration Form
     await page.click('button:has-text("Register Product")');
 
-    // Wait for redirect to products catalog or detail view
-    await page.waitForURL(new RegExp(`/${orgSlug}/products`), { timeout: 15000 });
+    // Wait for redirect to newly created product detail page (cannot match /products/new)
+    await page.waitForURL(
+      new RegExp(`/${orgSlug}/products/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`),
+      { timeout: 15000 }
+    );
+    await expect(page.getByRole("heading", { name: productName })).toBeVisible();
 
     // Verify product appears in catalog table
     await page.goto(`/${orgSlug}/products`);
