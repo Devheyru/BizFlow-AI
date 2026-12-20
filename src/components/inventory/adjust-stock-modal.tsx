@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { recordStockMovementAction } from "@/actions/inventory-actions";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import { stockMovementInputSchema } from "@/lib/validations/inventory";
 import {
   formatStockQuantity,
@@ -74,6 +75,7 @@ export function AdjustStockModal({
   canReceiveStock = true,
   onAdjustmentSuccess,
 }: AdjustStockModalProps) {
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const modalTitleId = useId();
   const modalDescId = useId();
 
@@ -253,6 +255,7 @@ export function AdjustStockModal({
 
       clearAdjustmentDraft(slug, productId);
       setSuccessResult(res.data);
+      invalidateOrgQueries();
       onAdjustmentSuccess?.(res.data);
 
       closeTimerRef.current = setTimeout(() => {

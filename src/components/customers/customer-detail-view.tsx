@@ -23,6 +23,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { CustomerForm } from "@/components/customers/customer-form";
 import { archiveCustomerAction } from "@/actions/customer-actions";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import { formatCurrency } from "@/lib/inventory/formatters";
 import {
   formatCalendarDate,
@@ -61,6 +62,7 @@ export function CustomerDetailView({
   currency = "USD",
 }: CustomerDetailViewProps) {
   const router = useRouter();
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const [, startTransition] = useTransition();
 
   const [activeTab, setActiveTab] = useState<"info" | "history" | "invoices">("info");
@@ -85,6 +87,7 @@ export function CustomerDetailView({
       }
 
       setIsArchivingOpen(false);
+      invalidateOrgQueries();
       startTransition(() => {
         router.refresh();
       });

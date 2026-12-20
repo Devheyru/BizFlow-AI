@@ -3,6 +3,7 @@
 import { useState, useRef, useCallback } from "react";
 import { executeSaleAction } from "@/actions/sales-actions";
 import { computeCanonicalSalePayloadHash } from "@/lib/sales/canonical-hash";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import type { SaleResult } from "@/types/sales";
 import type { ExecuteSaleInput } from "@/lib/validations/sales";
 import type { ActionResult } from "@/types/auth";
@@ -33,6 +34,7 @@ export interface UsePosCheckoutOptions {
 }
 
 export function usePosCheckout({ slug, onSuccess, onError }: UsePosCheckoutOptions) {
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [lastSaleResult, setLastSaleResult] = useState<SaleResult | null>(null);
   const [checkoutError, setCheckoutError] = useState<{
@@ -116,6 +118,7 @@ export function usePosCheckout({ slug, onSuccess, onError }: UsePosCheckoutOptio
 
         if (res.success && res.data) {
           setLastSaleResult(res.data);
+          invalidateOrgQueries();
           onSuccess?.(res.data);
           // On successful completed sale, reset idempotency state for next customer
           resetIdempotency();
@@ -149,7 +152,7 @@ export function usePosCheckout({ slug, onSuccess, onError }: UsePosCheckoutOptio
         setIsSubmitting(false);
       }
     },
-    [slug, onSuccess, onError, resetIdempotency]
+    [slug, onSuccess, onError, resetIdempotency, invalidateOrgQueries]
   );
 
   return {

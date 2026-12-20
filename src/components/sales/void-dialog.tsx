@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { voidSaleAction } from "@/actions/sales-actions";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import { formatCurrency } from "@/lib/inventory/formatters";
 import type { PaymentRecord, VoidResult } from "@/types/sales";
 
@@ -40,6 +41,7 @@ export function VoidDialog({
   payments,
   onSuccess,
 }: VoidDialogProps) {
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const reasonId = useId();
   const [voidReason, setVoidReason] = useState("");
   const [reversalRefs, setReversalRefs] = useState<Record<string, string>>({});
@@ -141,6 +143,7 @@ export function VoidDialog({
       }
 
       setSuccessResult(res.data);
+      invalidateOrgQueries();
       if (onSuccess) {
         onSuccess(res.data);
       }

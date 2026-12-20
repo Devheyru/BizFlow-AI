@@ -2,6 +2,7 @@ import React from "react";
 import { getTenantContext } from "@/lib/auth/context";
 import { hasPermission } from "@/lib/auth/permissions";
 import { TenantHeader } from "@/components/layout/TenantHeader";
+import { AnalyticsQueryProvider } from "@/components/providers/analytics-query-provider";
 
 interface TenantLayoutProps {
   children: React.ReactNode;
@@ -25,23 +26,33 @@ export default async function TenantLayout({ children, params }: TenantLayoutPro
   const canViewInventory = hasPermission(context, "inventory:read");
   const canViewInvoices = hasPermission(context, "invoices:read");
   const canViewExpenses = hasPermission(context, "expenses:read");
+  const canViewReports = hasPermission(context, "reports:read");
+  const activePermissions =
+    context.membership?.status === "active" ? (context.permissions ?? []) : [];
 
   return (
-    <div className="min-h-screen flex flex-col bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100">
-      <TenantHeader
-        organization={context.organization}
-        role={context.role}
-        user={context.user}
-        activeOrganizations={context.activeOrganizations}
-        canViewProducts={canViewProducts}
-        canViewInventory={canViewInventory}
-        canViewInvoices={canViewInvoices}
-        canViewExpenses={canViewExpenses}
-      />
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {children}
-      </main>
-    </div>
+    <AnalyticsQueryProvider
+      organizationId={context.organization.id}
+      role={context.role}
+      permissions={activePermissions}
+    >
+      <div className="min-h-screen flex flex-col bg-gray-50 dark:bg-gray-950 text-gray-900 dark:text-gray-100">
+        <TenantHeader
+          organization={context.organization}
+          role={context.role}
+          user={context.user}
+          activeOrganizations={context.activeOrganizations}
+          canViewProducts={canViewProducts}
+          canViewInventory={canViewInventory}
+          canViewInvoices={canViewInvoices}
+          canViewExpenses={canViewExpenses}
+          canViewReports={canViewReports}
+        />
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+          {children}
+        </main>
+      </div>
+    </AnalyticsQueryProvider>
   );
 }
 

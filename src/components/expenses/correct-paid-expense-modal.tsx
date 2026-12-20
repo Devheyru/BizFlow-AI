@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { correctPaidExpenseAction } from "@/actions/expense-actions";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import { getCurrencyExponent } from "@/lib/inventory/formatters";
 import { generateClientUuid } from "@/lib/invoices/formatters";
 import {
@@ -48,6 +49,7 @@ export function CorrectPaidExpenseModal({
   defaultDate,
   onSuccess,
 }: CorrectPaidExpenseModalProps) {
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const activeCategories = useMemo(
     () => categories.filter((c) => c.status === "active"),
     [categories]
@@ -191,6 +193,7 @@ export function CorrectPaidExpenseModal({
         if (res.error.details) setFieldErrors(res.error.details);
         return;
       }
+      invalidateOrgQueries();
       await onSuccess(res.data);
       onClose();
     } catch {

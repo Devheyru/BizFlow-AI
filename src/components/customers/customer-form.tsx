@@ -13,6 +13,7 @@ import {
   createCustomerAction,
   updateCustomerAction,
 } from "@/actions/customer-actions";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import type { CustomerRecord, CustomerDetail } from "@/types/customers";
 
 export interface CustomerFormProps {
@@ -30,6 +31,7 @@ export function CustomerForm({
   customer,
   onSuccess,
 }: CustomerFormProps) {
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const isEdit = Boolean(customer?.id);
 
   // Form input state
@@ -129,6 +131,7 @@ export function CustomerForm({
           return;
         }
 
+        invalidateOrgQueries();
         onSuccess?.(res.data);
         onClose();
       } else {
@@ -142,6 +145,7 @@ export function CustomerForm({
           return;
         }
 
+        invalidateOrgQueries();
         onSuccess?.(res.data);
         onClose();
       }

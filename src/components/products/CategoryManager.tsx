@@ -23,6 +23,7 @@ import {
   restoreCategoryAction,
   type CategoryResponse,
 } from "@/actions/category-actions";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 
 export interface CategoryItem {
   id: string;
@@ -80,6 +81,7 @@ export function CategoryManager({
   onCategoryRestored,
 }: CategoryManagerProps) {
   const router = useRouter();
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const searchParams = useSearchParams();
 
   const [categories, setCategories] = useState<CategoryItem[]>(initialCategories);
@@ -198,6 +200,7 @@ export function CategoryManager({
       setCreateDescription("");
       setIsCreating(false);
       setBannerMessage({ type: "success", text: `Category "${newCat.name}" created successfully.` });
+      invalidateOrgQueries();
       onCategoryCreated?.(res.data);
     });
   };
@@ -257,6 +260,7 @@ export function CategoryManager({
       );
       cancelEdit();
       setBannerMessage({ type: "success", text: `Category updated to "${res.data.name}".` });
+      invalidateOrgQueries();
       onCategoryUpdated?.(res.data);
     });
   };
@@ -283,6 +287,7 @@ export function CategoryManager({
         type: "success",
         text: `Category "${cat.name}" archived. Existing products retain this category.`,
       });
+      invalidateOrgQueries();
       onCategoryArchived?.(cat.id);
     });
   };
@@ -302,6 +307,7 @@ export function CategoryManager({
         prev.map((c) => (c.id === cat.id ? { ...c, status: "active", archived_at: null } : c))
       );
       setBannerMessage({ type: "success", text: `Category "${cat.name}" restored to active status.` });
+      invalidateOrgQueries();
       onCategoryRestored?.(cat.id);
     });
   };

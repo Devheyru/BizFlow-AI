@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { executeSaleReturnAction } from "@/actions/sales-actions";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import { formatCurrency } from "@/lib/inventory/formatters";
 import {
   calculateReturnRefundPreview,
@@ -56,6 +57,7 @@ export function isDiscreteUom(uom?: string): boolean {
 }
 
 export function ReturnDialog(props: ReturnDialogProps) {
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const {
     isOpen,
     onClose,
@@ -397,6 +399,7 @@ export function ReturnDialog(props: ReturnDialogProps) {
       }
 
       setSuccessResult(res.data);
+      invalidateOrgQueries();
       if (onSuccess) {
         onSuccess(res.data);
       }

@@ -5,6 +5,7 @@ import { AlertCircle, AlertTriangle, Ban, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { voidExpenseAction } from "@/actions/expense-actions";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import { generateClientUuid } from "@/lib/invoices/formatters";
 import { formatExactCurrency } from "@/lib/invoices/print-formatters";
 import { voidExpenseSchema } from "@/lib/validations/expense-schemas";
@@ -28,6 +29,7 @@ export function VoidExpenseDialog({
   expense,
   onSuccess,
 }: VoidExpenseDialogProps) {
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const [reason, setReason] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -95,6 +97,7 @@ export function VoidExpenseDialog({
         setErrorBanner(res.error.message);
         return;
       }
+      invalidateOrgQueries();
       await onSuccess(res.data);
       onClose();
     } catch {

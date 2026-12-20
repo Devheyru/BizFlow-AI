@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { createExpenseAction, updateExpenseAction } from "@/actions/expense-actions";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import { getCurrencyExponent } from "@/lib/inventory/formatters";
 import { generateClientUuid } from "@/lib/invoices/formatters";
 import {
@@ -49,6 +50,7 @@ export function ExpenseFormModal({
   defaultExpenseDate,
   onSuccess,
 }: ExpenseFormModalProps) {
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const activeCategories = useMemo(
     () => categories.filter((c) => c.status === "active"),
     [categories]
@@ -219,6 +221,7 @@ export function ExpenseFormModal({
           if (res.error.details) setFieldErrors(res.error.details);
           return;
         }
+        invalidateOrgQueries();
         await onSuccess(res.data.expenseId);
         onClose();
       } catch {
@@ -267,6 +270,7 @@ export function ExpenseFormModal({
         if (res.error.details) setFieldErrors(res.error.details);
         return;
       }
+      invalidateOrgQueries();
       await onSuccess(res.data.expenseId);
       onClose();
     } catch {

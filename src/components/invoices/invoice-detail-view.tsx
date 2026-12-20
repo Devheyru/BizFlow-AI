@@ -3,6 +3,7 @@
 import React, { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import {
   ArrowLeft,
   Ban,
@@ -145,6 +146,7 @@ export function InvoiceDetailView({
   paymentsError = null,
 }: InvoiceDetailViewProps) {
   const router = useRouter();
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const [isRefreshing, startRefreshTransition] = useTransition();
   const { invoice, items, payments } = detail;
   const isOverdue = invoice.isOverdue;
@@ -231,6 +233,7 @@ export function InvoiceDetailView({
       }
       setConfirmMode(null);
       setIsMutating(false);
+      invalidateOrgQueries();
       router.refresh();
     } catch {
       setActionError("An unexpected error occurred while issuing the invoice.");
@@ -249,6 +252,7 @@ export function InvoiceDetailView({
         return;
       }
       setConfirmMode(null);
+      invalidateOrgQueries();
       router.push(`/${slug}/invoices`);
       router.refresh();
     } catch {

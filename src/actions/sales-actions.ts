@@ -242,6 +242,8 @@ export async function executeSaleAction(
     revalidatePath(`/${slug}/sales`);
     revalidatePath(`/${slug}/pos`);
     revalidatePath(`/${slug}/inventory`);
+    revalidatePath(`/${slug}/dashboard`);
+    revalidatePath(`/${slug}/reports`);
 
     // 7. Format Result
     const saleResult: SaleResult = {
@@ -1028,6 +1030,8 @@ export async function voidSaleAction(
     revalidatePath(`/${slug}/sales`);
     revalidatePath(`/${slug}/sales/${saleId}`);
 
+    revalidatePath(`/${slug}/dashboard`);
+    revalidatePath(`/${slug}/reports`);
     return {
       success: true,
       data: {
@@ -1151,6 +1155,8 @@ export async function executeSaleReturnAction(
     revalidatePath(`/${slug}/sales`);
     revalidatePath(`/${slug}/sales/${saleId}`);
     revalidatePath(`/${slug}/inventory`);
+    revalidatePath(`/${slug}/dashboard`);
+    revalidatePath(`/${slug}/reports`);
 
     return {
       success: true,
@@ -1262,6 +1268,8 @@ export async function confirmRefundAction(
     if (raw.sale_id) {
       revalidatePath(`/${slug}/sales/${raw.sale_id}`);
     }
+    revalidatePath(`/${slug}/dashboard`);
+    revalidatePath(`/${slug}/reports`);
 
     return {
       success: true,
@@ -1361,6 +1369,8 @@ export async function recordRefundFailureAction(
     if (raw.sale_id) {
       revalidatePath(`/${slug}/sales/${raw.sale_id}`);
     }
+    revalidatePath(`/${slug}/dashboard`);
+    revalidatePath(`/${slug}/reports`);
 
     return {
       success: true,
@@ -1469,6 +1479,8 @@ export async function issueReplacementRefundAction(
     if (raw.sale_id) {
       revalidatePath(`/${slug}/sales/${raw.sale_id}`);
     }
+    revalidatePath(`/${slug}/dashboard`);
+    revalidatePath(`/${slug}/reports`);
 
     return {
       success: true,

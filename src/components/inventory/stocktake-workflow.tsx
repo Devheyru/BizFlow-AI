@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StocktakeModal } from "@/components/inventory/stocktake-modal";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import { formatQuantityWithUom } from "@/lib/inventory/formatters";
 import type { InventoryItemRow, StockMutationResult } from "@/types/inventory";
 
@@ -33,6 +34,7 @@ export function StocktakeWorkflow({
   currency: _currency,
 }: StocktakeWorkflowProps) {
   const router = useRouter();
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const [items, setItems] = useState<InventoryItemRow[]>(initialItems);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeItem, setActiveItem] = useState<InventoryItemRow | null>(null);
@@ -72,6 +74,7 @@ export function StocktakeWorkflow({
       })
     );
 
+    invalidateOrgQueries();
     router.refresh();
   };
 

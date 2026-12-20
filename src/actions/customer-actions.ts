@@ -150,6 +150,8 @@ export async function createCustomerAction(
 
     // 5. Revalidate Affected Routes
     revalidatePath(`/${slug}/customers`);
+    revalidatePath(`/${slug}/dashboard`);
+    revalidatePath(`/${slug}/reports`);
 
     // 6. Return Structured Contract
     const record: CustomerRecord = {
@@ -313,6 +315,8 @@ export async function updateCustomerAction(
     // 7. Revalidate Affected Routes
     revalidatePath(`/${slug}/customers`);
     revalidatePath(`/${slug}/customers/${customerId}`);
+    revalidatePath(`/${slug}/dashboard`);
+    revalidatePath(`/${slug}/reports`);
 
     // 8. Return Structured Contract
     const record: CustomerRecord = {
@@ -411,6 +415,8 @@ export async function archiveCustomerAction(
     // 5. Revalidate Affected Routes
     revalidatePath(`/${slug}/customers`);
     revalidatePath(`/${slug}/customers/${customerId}`);
+    revalidatePath(`/${slug}/dashboard`);
+    revalidatePath(`/${slug}/reports`);
 
     return {
       success: true,

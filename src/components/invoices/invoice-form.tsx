@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CustomerPicker } from "@/components/customers/customer-picker";
 import { createInvoiceAction, issueInvoiceAction, updateInvoiceAction } from "@/actions/invoice-actions";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import { formatCurrency } from "@/lib/inventory/formatters";
 import {
   calculateInvoiceTotals,
@@ -97,6 +98,7 @@ export function InvoiceForm({
   initialCustomer = null,
 }: InvoiceFormProps) {
   const router = useRouter();
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const currencyDecimals = getAuthoritativeCurrencyExponent(currency);
 
   // Stable idempotency keys preserved across re-renders & network retries
@@ -423,6 +425,7 @@ export function InvoiceForm({
         }
       }
 
+      invalidateOrgQueries();
       router.push(`/${slug}/invoices/${savedId}`);
       router.refresh();
     } catch {
