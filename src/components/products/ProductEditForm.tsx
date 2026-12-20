@@ -14,6 +14,7 @@ import {
 import type { Product, UnitOfMeasure } from "@/types/product";
 import { ALLOWED_UOM } from "@/types/product";
 import { updateProductAction } from "@/actions/product-actions";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import { ConcurrencyConflictModal } from "@/components/products/ConcurrencyConflictModal";
 import {
   ProductImageUploader,
@@ -56,6 +57,7 @@ export function ProductEditForm({
   slug,
 }: ProductEditFormProps) {
   const router = useRouter();
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const [isPending, startTransition] = useTransition();
 
   // Form state initialized from current product
@@ -181,6 +183,7 @@ export function ProductEditForm({
       }
 
       // Success: redirect to product detail page
+      invalidateOrgQueries();
       router.push(`/${slug}/products/${product.id}`);
       router.refresh();
     });

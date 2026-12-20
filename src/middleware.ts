@@ -56,8 +56,10 @@ export async function middleware(request: NextRequest) {
 
   // Authenticated binary API/PDF Route Handlers handle fail-closed 401/403/404 JSON
   // directly rather than redirecting callers to HTML sign-in pages.
-  const isPdfExportRoute = /^\/[^/]+\/invoices\/[^/]+\/pdf\/?$/i.test(pathname);
-  if (isPdfExportRoute) {
+  const isBinaryExportRoute =
+    /^\/[^/]+\/invoices\/[^/]+\/pdf\/?$/i.test(pathname) ||
+    /^\/[^/]+\/reports\/export\/(csv|pdf)\/?$/i.test(pathname);
+  if (isBinaryExportRoute) {
     return supabaseResponse;
   }
 

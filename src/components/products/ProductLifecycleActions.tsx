@@ -18,6 +18,7 @@ import {
   restoreProductAction,
   getProductStateAction,
 } from "@/actions/product-actions";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import type { ProductStatus } from "@/types/product";
 
 export interface ProductLifecycleActionsProps {
@@ -61,6 +62,7 @@ export function ProductLifecycleActions({
   onStatusChange,
 }: ProductLifecycleActionsProps) {
   const router = useRouter();
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const [status, setStatus] = useState<ProductStatus>(initialStatus);
   const [version, setVersion] = useState<number>(initialVersion);
   const [isPending, startTransition] = useTransition();
@@ -250,6 +252,7 @@ export function ProductLifecycleActions({
           setStatus(result.data.status);
           setVersion(result.data.version);
           lastAuthoritativeStatusRef.current = result.data.status;
+          invalidateOrgQueries();
           onStatusChange?.(result.data.status, result.data.version);
           router.refresh();
         } else {
@@ -301,6 +304,7 @@ export function ProductLifecycleActions({
           setVersion(result.data.version);
           lastAuthoritativeStatusRef.current = "archived";
           setShowArchiveModal(false);
+          invalidateOrgQueries();
           onStatusChange?.("archived", result.data.version);
           router.refresh();
         } else {
@@ -354,6 +358,7 @@ export function ProductLifecycleActions({
           setVersion(result.data.version);
           lastAuthoritativeStatusRef.current = "active";
           setShowRestoreModal(false);
+          invalidateOrgQueries();
           onStatusChange?.("active", result.data.version);
           router.refresh();
         } else {

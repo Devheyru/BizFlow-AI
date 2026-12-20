@@ -233,6 +233,8 @@ export async function createProductAction(
 
     // 7. Cache Invalidation
     revalidatePath(`/${slug}/products`, "page");
+    revalidatePath(`/${slug}/dashboard`);
+    revalidatePath(`/${slug}/reports`);
 
     return { success: true, data: response };
   } catch (err: unknown) {
@@ -558,6 +560,8 @@ export async function updateProductAction(
 
     revalidatePath(`/${slug}/products`, "page");
     revalidatePath(`/${slug}/products/${productId}`, "page");
+    revalidatePath(`/${slug}/dashboard`);
+    revalidatePath(`/${slug}/reports`);
 
     return { success: true, data: response };
   } catch (err: unknown) {
@@ -650,6 +654,8 @@ export async function toggleProductStatusAction(
 
     revalidatePath(`/${slug}/products`, "page");
     revalidatePath(`/${slug}/products/${productId}`, "page");
+    revalidatePath(`/${slug}/dashboard`);
+    revalidatePath(`/${slug}/reports`);
 
     return { success: true, data: rpcPayload.data };
   } catch (err: unknown) {
@@ -743,6 +749,8 @@ export async function archiveProductAction(
 
     revalidatePath(`/${slug}/products`, "page");
     revalidatePath(`/${slug}/products/${productId}`, "page");
+    revalidatePath(`/${slug}/dashboard`);
+    revalidatePath(`/${slug}/reports`);
 
     return { success: true, data: rpcPayload.data };
   } catch (err: unknown) {
@@ -833,6 +841,8 @@ export async function restoreProductAction(
 
     revalidatePath(`/${slug}/products`, "page");
     revalidatePath(`/${slug}/products/${productId}`, "page");
+    revalidatePath(`/${slug}/dashboard`);
+    revalidatePath(`/${slug}/reports`);
 
     return { success: true, data: rpcPayload.data };
   } catch (err: unknown) {

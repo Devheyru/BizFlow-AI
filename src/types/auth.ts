@@ -77,7 +77,12 @@ export type PermissionKey =
   | "expenses:void"
   | "expense_categories:read"
   | "expense_categories:manage"
-  | "financial_summaries:read";
+  | "financial_summaries:read"
+  // Feature 007: Dashboard & Analytics (4)
+  | "dashboard:read"
+  | "reports:read"
+  | "analytics:profitability"
+  | "reports:export";
 
 // ============================================================================
 // Server Action Result Pattern

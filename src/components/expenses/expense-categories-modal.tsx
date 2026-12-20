@@ -20,6 +20,7 @@ import {
   getExpenseCategoriesAction,
   updateExpenseCategoryAction,
 } from "@/actions/expense-actions";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import { getExpenseCategoryStatusBadge } from "@/lib/expenses/formatters";
 import { expenseCategorySchema } from "@/lib/validations/expense-schemas";
 import type { ExpenseCategory } from "@/types/expenses";
@@ -39,6 +40,7 @@ export function ExpenseCategoriesModal({
   canManage,
   onCategoriesChanged,
 }: ExpenseCategoriesModalProps) {
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const [categories, setCategories] = useState<ExpenseCategory[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isMutating, setIsMutating] = useState(false);
@@ -125,6 +127,7 @@ export function ExpenseCategoriesModal({
       setNewName("");
       setNewDesc("");
       setSuccessMessage(`Category "${res.data.name}" created.`);
+      invalidateOrgQueries();
       await loadCategories();
       onCategoriesChanged();
     } catch {
@@ -170,6 +173,7 @@ export function ExpenseCategoriesModal({
       }
       setEditingId(null);
       setSuccessMessage(`Category "${res.data.name}" updated.`);
+      invalidateOrgQueries();
       await loadCategories();
       onCategoriesChanged();
     } catch {
@@ -193,6 +197,7 @@ export function ExpenseCategoriesModal({
       }
       setConfirmArchiveId(null);
       setSuccessMessage("Category archived cleanly. Historical expenses remain preserved.");
+      invalidateOrgQueries();
       await loadCategories();
       onCategoriesChanged();
     } catch {

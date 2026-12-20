@@ -23,6 +23,7 @@ import {
   issueReplacementRefundAction,
 } from "@/actions/sales-actions";
 import { formatCurrency } from "@/lib/inventory/formatters";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import type {
   RefundRecord,
   PaymentRecord,
@@ -94,6 +95,7 @@ export function ConfirmRefundDialog({
   currency = "USD",
   onSuccess,
 }: ConfirmRefundDialogProps) {
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const refId = useId();
   const [externalReference, setExternalReference] = useState("");
   const [idempotencyKey, setIdempotencyKey] = useState("");
@@ -162,6 +164,7 @@ export function ConfirmRefundDialog({
         return;
       }
 
+      invalidateOrgQueries();
       onSuccess?.(res.data);
       onClose();
     } catch (err: unknown) {
@@ -302,6 +305,7 @@ export function RecordRefundFailureDialog({
   currency = "USD",
   onSuccess,
 }: RecordRefundFailureDialogProps) {
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const reasonId = useId();
   const [failureReason, setFailureReason] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -357,6 +361,7 @@ export function RecordRefundFailureDialog({
         return;
       }
 
+      invalidateOrgQueries();
       onSuccess?.(res.data);
       onClose();
     } catch (err: unknown) {
@@ -493,6 +498,7 @@ export function IssueReplacementRefundDialog({
   currency = "USD",
   onSuccess,
 }: IssueReplacementRefundDialogProps) {
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const methodId = useId();
   const refId = useId();
   const notesId = useId();
@@ -579,6 +585,7 @@ export function IssueReplacementRefundDialog({
         return;
       }
 
+      invalidateOrgQueries();
       onSuccess?.(res.data);
       onClose();
     } catch (err: unknown) {

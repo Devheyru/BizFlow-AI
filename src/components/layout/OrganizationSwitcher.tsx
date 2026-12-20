@@ -12,6 +12,7 @@ import {
   Shield,
 } from "lucide-react";
 import { switchOrganizationAction } from "@/actions/organization-actions";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -65,6 +66,7 @@ export function OrganizationSwitcher({
   className,
 }: OrganizationSwitcherProps) {
   const router = useRouter();
+  const { clearAllQueries } = useInvalidateAnalyticsQueries();
   const [isPending, startTransition] = useTransition();
   const [switchingOrgId, setSwitchingOrgId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -109,6 +111,7 @@ export function OrganizationSwitcher({
         });
 
         if (result.success) {
+          clearAllQueries();
           router.push(result.data.redirectUrl);
           router.refresh();
         } else {

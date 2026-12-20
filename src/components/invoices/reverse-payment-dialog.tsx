@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { AlertCircle, Info, RotateCcw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { reverseInvoicePaymentAction } from "@/actions/invoice-actions";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import { formatCurrency } from "@/lib/inventory/formatters";
 import { formatCalendarDate, generateClientUuid } from "@/lib/invoices/formatters";
 import { reverseInvoicePaymentSchema } from "@/lib/validations/invoice-schemas";
@@ -45,6 +46,7 @@ export function ReversePaymentDialog({
   currency,
   onSuccess,
 }: ReversePaymentDialogProps) {
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const [reason, setReason] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -132,6 +134,7 @@ export function ReversePaymentDialog({
 
       idempotencyStateRef.current = null;
       setIsSubmitting(false);
+      invalidateOrgQueries();
       onSuccess(res.data);
       onClose();
     } catch {

@@ -145,6 +145,8 @@ export async function createCategoryAction(
     // 5. Cache Invalidation
     revalidatePath(`/${slug}/products`, "layout");
     revalidatePath(`/${slug}/products/categories`, "page");
+    revalidatePath(`/${slug}/dashboard`);
+    revalidatePath(`/${slug}/reports`);
 
     return {
       success: true,
@@ -268,6 +270,8 @@ export async function updateCategoryAction(
     // 6. Cache Invalidation
     revalidatePath(`/${slug}/products`, "layout");
     revalidatePath(`/${slug}/products/categories`, "page");
+    revalidatePath(`/${slug}/dashboard`);
+    revalidatePath(`/${slug}/reports`);
 
     return {
       success: true,
@@ -367,6 +371,8 @@ export async function archiveCategoryAction(
     // 5. Cache Invalidation
     revalidatePath(`/${slug}/products`, "layout");
     revalidatePath(`/${slug}/products/categories`, "page");
+    revalidatePath(`/${slug}/dashboard`);
+    revalidatePath(`/${slug}/reports`);
 
     return {
       success: true,
@@ -469,6 +475,8 @@ export async function restoreCategoryAction(
     // 5. Cache Invalidation
     revalidatePath(`/${slug}/products`, "layout");
     revalidatePath(`/${slug}/products/categories`, "page");
+    revalidatePath(`/${slug}/dashboard`);
+    revalidatePath(`/${slug}/reports`);
 
     return {
       success: true,

@@ -129,6 +129,8 @@ function mapActionError(err: unknown): { code: string; message: string } {
 
 function revalidateInvoiceRoutes(slug: string, invoiceId?: string, customerId?: string): void {
   revalidatePath(`/${slug}/invoices`);
+  revalidatePath(`/${slug}/dashboard`);
+  revalidatePath(`/${slug}/reports`);
   if (invoiceId) {
     revalidatePath(`/${slug}/invoices/${invoiceId}`);
     revalidatePath(`/${slug}/invoices/${invoiceId}/edit`);

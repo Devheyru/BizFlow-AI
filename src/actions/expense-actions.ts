@@ -202,6 +202,8 @@ async function authorizeExpenseAction(
 function revalidateExpenseRoutes(slug: string): void {
   revalidatePath(`/${slug}/expenses`);
   revalidatePath(`/${slug}/invoices`);
+  revalidatePath(`/${slug}/dashboard`);
+  revalidatePath(`/${slug}/reports`);
 }
 
 function escapePostgrestIlike(term: string): string {

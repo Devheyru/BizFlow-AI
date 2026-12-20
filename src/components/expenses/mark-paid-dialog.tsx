@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { markExpensePaidAction } from "@/actions/expense-actions";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import { generateClientUuid } from "@/lib/invoices/formatters";
 import { formatExactCurrency } from "@/lib/invoices/print-formatters";
 import { markExpensePaidSchema } from "@/lib/validations/expense-schemas";
@@ -39,6 +40,7 @@ export function MarkPaidDialog({
   defaultPaymentDate,
   onSuccess,
 }: MarkPaidDialogProps) {
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const [paymentDate, setPaymentDate] = useState(defaultPaymentDate);
   const [paymentMethod, setPaymentMethod] = useState<InvoicePaymentMethod>("bank_transfer");
   const [referenceNo, setReferenceNo] = useState("");
@@ -112,6 +114,7 @@ export function MarkPaidDialog({
         if (res.error.details) setFieldErrors(res.error.details);
         return;
       }
+      invalidateOrgQueries();
       await onSuccess(res.data);
       onClose();
     } catch {

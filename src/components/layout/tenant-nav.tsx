@@ -10,6 +10,7 @@ import {
   Warehouse,
   FileText,
   Receipt,
+  BarChart3,
 } from "lucide-react";
 import type { AppRole } from "@/types/auth";
 
@@ -20,6 +21,7 @@ interface TenantNavProps {
   canViewInventory?: boolean;
   canViewInvoices?: boolean;
   canViewExpenses?: boolean;
+  canViewReports?: boolean;
 }
 
 /**
@@ -30,6 +32,7 @@ interface TenantNavProps {
  * - Inventory navigation item is gated strictly by the authoritative canViewInventory boolean (inventory:read).
  * - Invoices navigation item is gated strictly by the authoritative canViewInvoices boolean (invoices:read).
  * - Expenses navigation item is gated strictly by the authoritative canViewExpenses boolean (expenses:read).
+ * - Reports navigation item is gated strictly by the authoritative canViewReports boolean (reports:read).
  * - Employees navigation item is shown only for Owner, Admin, and Manager.
  */
 export function TenantNav({
@@ -39,6 +42,7 @@ export function TenantNav({
   canViewInventory = false,
   canViewInvoices = false,
   canViewExpenses = false,
+  canViewReports = false,
 }: TenantNavProps) {
   const pathname = usePathname();
   const currentPath = pathname ?? "";
@@ -88,6 +92,16 @@ export function TenantNav({
             href: `/${slug}/expenses`,
             icon: Receipt,
             active: currentPath.startsWith(`/${slug}/expenses`),
+          },
+        ]
+      : []),
+    ...(canViewReports === true
+      ? [
+          {
+            name: "Reports",
+            href: `/${slug}/reports`,
+            icon: BarChart3,
+            active: currentPath.startsWith(`/${slug}/reports`),
           },
         ]
       : []),

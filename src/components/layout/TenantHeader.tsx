@@ -1,10 +1,10 @@
 import React from "react";
 import Link from "next/link";
-import { LogOut, Settings } from "lucide-react";
+import { Settings } from "lucide-react";
 import { signOutAction } from "@/actions/auth-actions";
-import { Button } from "@/components/ui/button";
 import { OrganizationSwitcher } from "@/components/layout/OrganizationSwitcher";
 import { TenantNav } from "@/components/layout/tenant-nav";
+import { SignOutButton } from "@/components/layout/sign-out-button";
 import type { Organization, AppRole, OrganizationSummary } from "@/types/auth";
 import type { User } from "@supabase/supabase-js";
 
@@ -17,6 +17,7 @@ interface TenantHeaderProps {
   canViewInventory?: boolean;
   canViewInvoices?: boolean;
   canViewExpenses?: boolean;
+  canViewReports?: boolean;
 }
 
 export function TenantHeader({
@@ -28,6 +29,7 @@ export function TenantHeader({
   canViewInventory = false,
   canViewInvoices = false,
   canViewExpenses = false,
+  canViewReports = false,
 }: TenantHeaderProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 shadow-sm">
@@ -46,6 +48,7 @@ export function TenantHeader({
             canViewInventory={canViewInventory}
             canViewInvoices={canViewInvoices}
             canViewExpenses={canViewExpenses}
+            canViewReports={canViewReports}
           />
         </div>
 
@@ -73,16 +76,7 @@ export function TenantHeader({
               await signOutAction();
             }}
           >
-            <Button
-              type="submit"
-              variant="outline"
-              size="sm"
-              className="gap-2 text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100"
-              aria-label="Sign out of account"
-            >
-              <LogOut className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Sign Out</span>
-            </Button>
+            <SignOutButton />
           </form>
         </div>
       </div>

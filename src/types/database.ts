@@ -1055,6 +1055,9 @@ isOneToOne: false
 "get_invoices_expenses_summary":
 { Args: { "p_from_date": string,"p_org_id": string,"p_to_date": string }; Returns: Json
                            },
+"get_tenant_context_payload":
+{ Args: { "p_slug": string }; Returns: Json
+                           },
 "issue_invoice":
 { Args: { "p_idempotency_key": string,"p_invoice_id": string,"p_org_id": string }; Returns: Json
                            },
@@ -1093,6 +1096,48 @@ isOneToOne: false
                            },
 "void_expense":
 { Args: { "p_expense_id": string,"p_idempotency_key": string,"p_org_id": string,"p_reason": string }; Returns: Json
+                           },
+"get_dashboard_overview":
+{ Args: { "p_from_date": string,"p_org_id": string,"p_to_date": string }; Returns: Json
+                           },
+"get_dashboard_pos_card_group":
+{ Args: { "p_from_date": string,"p_org_id": string,"p_to_date": string }; Returns: Json
+                           },
+"get_dashboard_pos_sales_card_group":
+{ Args: { "p_from_date": string,"p_org_id": string,"p_to_date": string }; Returns: Json
+                           },
+"get_dashboard_pos_prof_card_group":
+{ Args: { "p_from_date": string,"p_org_id": string,"p_to_date": string }; Returns: Json
+                           },
+"get_dashboard_financial_card_group":
+{ Args: { "p_from_date": string,"p_org_id": string,"p_to_date": string }; Returns: Json
+                           },
+"get_dashboard_operations_card_group":
+{ Args: { "p_from_date": string,"p_org_id": string,"p_to_date": string }; Returns: Json
+                           },
+"get_sales_analytics_report":
+{ Args: { "p_filters"?: Json,"p_from_date": string,"p_granularity"?: string,"p_org_id": string,"p_page"?: number,"p_page_size"?: number,"p_sort_by"?: string,"p_sort_dir"?: string,"p_to_date": string }; Returns: Json
+                           },
+"get_revenue_receivables_report":
+{ Args: { "p_from_date": string,"p_granularity"?: string,"p_org_id": string,"p_page"?: number,"p_page_size"?: number,"p_sort_by"?: string,"p_sort_dir"?: string,"p_to_date": string }; Returns: Json
+                           },
+"get_expense_analytics_report":
+{ Args: { "p_filters"?: Json,"p_from_date": string,"p_granularity"?: string,"p_org_id": string,"p_page"?: number,"p_page_size"?: number,"p_sort_by"?: string,"p_sort_dir"?: string,"p_to_date": string }; Returns: Json
+                           },
+"get_pos_profitability_report":
+{ Args: { "p_filters"?: Json,"p_from_date": string,"p_granularity"?: string,"p_org_id": string,"p_page"?: number,"p_page_size"?: number,"p_sort_by"?: string,"p_sort_dir"?: string,"p_to_date": string }; Returns: Json
+                           },
+"get_inventory_analytics_report":
+{ Args: { "p_filters"?: Json,"p_from_date": string,"p_granularity"?: string,"p_include_archived"?: boolean,"p_org_id": string,"p_page"?: number,"p_page_size"?: number,"p_sort_by"?: string,"p_sort_dir"?: string,"p_to_date": string }; Returns: Json
+                           },
+"get_customer_analytics_report":
+{ Args: { "p_from_date": string,"p_org_id": string,"p_page"?: number,"p_page_size"?: number,"p_sort_by"?: string,"p_sort_dir"?: string,"p_to_date": string }; Returns: Json
+                           },
+"get_report_export_rows":
+{ Args: { "p_filters"?: Json,"p_from_date": string,"p_org_id": string,"p_report_key": string,"p_sort_by"?: string,"p_sort_dir"?: string,"p_to_date": string }; Returns: Json
+                           },
+"log_report_export":
+{ Args: { "p_filters"?: Json,"p_format": string,"p_from_date": string,"p_org_id": string,"p_report_key": string,"p_row_count": number,"p_to_date": string }; Returns: string
                            }
           }
           Enums: {

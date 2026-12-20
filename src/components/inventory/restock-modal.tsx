@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { recordStockMovementAction } from "@/actions/inventory-actions";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import { stockMovementInputSchema } from "@/lib/validations/inventory";
 import {
   formatStockQuantity,
@@ -81,6 +82,7 @@ export function RestockModal({
   mode = "restock",
   onRestockSuccess,
 }: RestockModalProps) {
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const isInitial = mode === "initial";
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -303,6 +305,7 @@ export function RestockModal({
       clearPendingRestock(slug, productId, mode);
       setPendingRecovery(null);
       setSuccessResult(res.data);
+      invalidateOrgQueries();
       onRestockSuccess?.(res.data);
 
       // Auto-close modal after brief visual confirmation (with timer cleanup)

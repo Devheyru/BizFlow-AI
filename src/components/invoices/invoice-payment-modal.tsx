@@ -5,6 +5,7 @@ import { AlertCircle, Banknote, CreditCard, Landmark, Wallet, X } from "lucide-r
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { recordInvoicePaymentAction } from "@/actions/invoice-actions";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import { formatCurrency } from "@/lib/inventory/formatters";
 import {
   getAuthoritativeCurrencyExponent,
@@ -54,6 +55,7 @@ export function InvoicePaymentModal({
   defaultPaymentDate,
   onSuccess,
 }: InvoicePaymentModalProps) {
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const decimals = useMemo(() => getAuthoritativeCurrencyExponent(currency), [currency]);
   const amountStep = decimals === 0 ? "1" : decimals === 3 ? "0.001" : decimals === 4 ? "0.0001" : "0.01";
 
@@ -193,6 +195,7 @@ export function InvoicePaymentModal({
 
       idempotencyStateRef.current = null;
       setIsSubmitting(false);
+      invalidateOrgQueries();
       onSuccess(res.data);
       onClose();
     } catch {

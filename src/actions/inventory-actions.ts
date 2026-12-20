@@ -920,6 +920,8 @@ export async function recordStockMovementAction(
     revalidatePath(`/[slug]/inventory`, "page");
     revalidatePath(`/[slug]/products`, "page");
     revalidatePath(`/[slug]/products/${input.productId}`, "page");
+    revalidatePath(`/${slug}/dashboard`);
+    revalidatePath(`/${slug}/reports`);
 
     return {
       success: true,
@@ -1011,6 +1013,8 @@ export async function updateInventoryThresholdsAction(
 
     revalidatePath(`/[slug]/inventory`, "page");
     revalidatePath(`/[slug]/products/${input.productId}`, "page");
+    revalidatePath(`/${slug}/dashboard`);
+    revalidatePath(`/${slug}/reports`);
 
     return {
       success: true,

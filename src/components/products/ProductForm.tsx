@@ -21,6 +21,7 @@ import {
   ALLOWED_UOM,
 } from "@/lib/validations/product";
 import { createProductAction, updateProductAction } from "@/actions/product-actions";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import {
   ProductImageUploader,
   type ProductImageValue,
@@ -76,6 +77,7 @@ export function ProductForm({
   onSuccess,
 }: ProductFormProps) {
   const router = useRouter();
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
 
   // Staged image state from ProductImageUploader
   const [imageState, setImageState] = useState<ProductImageValue>({
@@ -183,6 +185,7 @@ export function ProductForm({
       }
 
       const createdProduct = createRes.data;
+      invalidateOrgQueries();
 
       // 4. Step 2: Handle Staged Image Upload (if local file was staged)
       if (imageState.source === "file" && imageState.file) {

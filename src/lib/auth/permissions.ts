@@ -59,6 +59,11 @@ export const SYSTEM_PERMISSIONS = [
   "expense_categories:read",
   "expense_categories:manage",
   "financial_summaries:read",
+  // Feature 007: Dashboard & Analytics (4)
+  "dashboard:read",
+  "reports:read",
+  "analytics:profitability",
+  "reports:export",
 ] as const;
 
 export type SystemPermission = (typeof SYSTEM_PERMISSIONS)[number];
@@ -121,6 +126,11 @@ export const ROLE_PERMISSIONS: Record<AppRole, readonly PermissionKey[]> = {
     "expense_categories:read",
     "expense_categories:manage",
     "financial_summaries:read",
+    // Feature 007: Dashboard & Analytics (all 4)
+    "dashboard:read",
+    "reports:read",
+    "analytics:profitability",
+    "reports:export",
   ],
   manager: [
     "employees:read",
@@ -161,6 +171,10 @@ export const ROLE_PERMISSIONS: Record<AppRole, readonly PermissionKey[]> = {
     "expenses:update",
     "expenses:pay",
     "expense_categories:read",
+    // Feature 007: Dashboard & Analytics (3: denies reports:export; financial_summaries:read remains denied)
+    "dashboard:read",
+    "reports:read",
+    "analytics:profitability",
   ],
   cashier: [
     "products:read",
@@ -175,6 +189,8 @@ export const ROLE_PERMISSIONS: Record<AppRole, readonly PermissionKey[]> = {
     "returns:read",
     "payments:read",
     // Feature 006: Invoices & Expenses (0 — strictly denied all 16)
+    // Feature 007: Dashboard & Analytics (1: dashboard:read only; retains pre-existing F002–005 domain permissions)
+    "dashboard:read",
   ],
 };
 

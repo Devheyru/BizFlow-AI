@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { AlertCircle, Ban, ShieldAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cancelInvoiceAction } from "@/actions/invoice-actions";
+import { useInvalidateAnalyticsQueries } from "@/components/providers/analytics-query-provider";
 import { formatCurrency } from "@/lib/inventory/formatters";
 import { generateClientUuid } from "@/lib/invoices/formatters";
 import { cancelInvoiceSchema } from "@/lib/validations/invoice-schemas";
@@ -32,6 +33,7 @@ export function CancelInvoiceDialog({
   currency,
   onSuccess,
 }: CancelInvoiceDialogProps) {
+  const { invalidateOrgQueries } = useInvalidateAnalyticsQueries();
   const [reason, setReason] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -117,6 +119,7 @@ export function CancelInvoiceDialog({
 
       idempotencyStateRef.current = null;
       setIsSubmitting(false);
+      invalidateOrgQueries();
       onSuccess(res.data);
       onClose();
     } catch {
