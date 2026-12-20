@@ -107,10 +107,10 @@ describe("T046: TypeScript hasPermission 4-Rule Resolution Engine (FR-032, FR-03
   });
 
   describe("Rule 3: Automatic Owner Access for Registered Permissions", () => {
-    it("grants Owner access to all 49 registered system permissions dynamically", () => {
+    it("grants Owner access to all 53 registered system permissions dynamically", () => {
       const ownerCtx = createMockContext("owner");
 
-      expect(SYSTEM_PERMISSIONS).toHaveLength(49);
+      expect(SYSTEM_PERMISSIONS).toHaveLength(53);
       for (const permission of SYSTEM_PERMISSIONS) {
         expect(hasPermission(ownerCtx, permission)).toBe(true);
       }
@@ -126,7 +126,7 @@ describe("T046: TypeScript hasPermission 4-Rule Resolution Engine (FR-032, FR-03
   });
 
   describe("Rule 4: Deterministic Role-Permission Mappings for Non-Owners", () => {
-    it("grants Admin all 49 system permissions", () => {
+    it("grants Admin all 53 system permissions", () => {
       const adminCtx = createMockContext("admin");
 
       for (const permission of SYSTEM_PERMISSIONS) {
