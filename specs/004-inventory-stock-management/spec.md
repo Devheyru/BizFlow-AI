@@ -5,14 +5,14 @@
 **Feature Branch**: `004-inventory-stock-management`  
 **Created**: 2026-11-10  
 **Updated**: 2026-11-10 (Specification Hardened & Clarifications Resolved — Ready for Planning)  
-**Status**: Approved (Specification Hardened & Clarifications Resolved — Ready for Planning)  
-**Development Phase**: Web MVP (with Future Companion Mobile Architecture Alignment)  
+**Status**: Implemented & Verified *(Historical Specification Preserved — see [Feature 004 Reference](../../docs/features/004-inventory-stock-management.md))*
+**Development Phase**: Web MVP (with Future Companion Mobile Architecture Alignment)
 **Governing Documents**:
-- [BizFlow AI Constitution v1.1.0](.specify/memory/constitution.md)
-- [Master Project Blueprint](docs/MASTER_PROJECT_BLUEPRINT.md)
-- [Feature 001 Specification & Architecture](specs/001-auth-organization/spec.md)
-- [Feature 002 Specification & Architecture](specs/002-employee-rbac/spec.md)
-- [Feature 003 Specification & Architecture](specs/003-products-categories/spec.md)
+- [BizFlow AI Constitution v1.1.0](../../.specify/memory/constitution.md)
+- [Master Project Blueprint](../../docs/MASTER_PROJECT_BLUEPRINT.md)
+- [Feature 001 Specification & Architecture](../001-auth-organization/spec.md)
+- [Feature 002 Specification & Architecture](../002-employee-rbac/spec.md)
+- [Feature 003 Specification & Architecture](../003-products-categories/spec.md)
 
 **Input**: User description: "Feature 004 — Inventory & Stock Management creates a secure, reliable inventory management module that allows retail businesses to monitor stock quantities, record stock movements, perform authorized adjustments, and maintain a trustworthy history of inventory changes. The central architectural principle is the Immutable Inventory Movement Ledger: every committed inventory-changing operation must have a corresponding permanent inventory movement record. The system must never silently overwrite or erase historical stock movements to make current quantities appear correct."
 

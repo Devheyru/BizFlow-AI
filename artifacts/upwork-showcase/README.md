@@ -1,5 +1,8 @@
 # BizFlow AI — Upwork Project Catalog Visual Showcase
 
+> [!NOTE]
+> **Historical Showcase Snapshot (`2026-12-01`)**: These screenshots, video, and notes capture the local dark-mode UI state after **Features `001`–`005`** were completed (prior to Feature `006` UI and Feature `007` Dashboard & Analytics). For current implementation status across Features `001`–`007`, see [docs/PROJECT_STATUS.md](../../docs/PROJECT_STATUS.md).
+
 **Demo Organization:** Horizon Retail & Supplies (`horizon-retail`)  
 **Environment:** Isolated local Next.js production server (`http://localhost:3000`) + Local Supabase (`127.0.0.1:54321` / PostgreSQL `127.0.0.1:54322`)  
 **Scope:** Real implemented application UI only — zero fabricated screens, zero production data, zero repository source edits.
@@ -29,28 +32,20 @@ artifacts/upwork-showcase/
 
 ## Screenshots Index (Recommended Upwork Gallery Order)
 
-1. **[01-dashboard.png](file:///c:/Users/Heyru/Desktop/projects/BizFlow-AI/artifacts/upwork-showcase/screenshots/01-dashboard.png)** — **Multi-Tenant Business Workspace (`/[slug]/dashboard`)**  
-   Highlights organization metadata, country/currency/timezone formatting (`USD`, `Africa/Addis_Ababa`), active RBAC role badge (`Owner`), and primary module navigation.
-2. **[04-pos-sales.png](file:///c:/Users/Heyru/Desktop/projects/BizFlow-AI/artifacts/upwork-showcase/screenshots/04-pos-sales.png)** — **Live Point of Sale Checkout (`/[slug]/pos`)**  
-   Demonstrates fast item lookup, live cart calculation, attached wholesale customer (`Blue Nile Cafe Group`), order-level discount (`$5.00`), and automated `Standard VAT (15%)` computation.
-3. **[03-inventory.png](file:///c:/Users/Heyru/Desktop/projects/BizFlow-AI/artifacts/upwork-showcase/screenshots/03-inventory.png)** — **Inventory Levels & Replenishment Control (`/[slug]/inventory`)**  
-   Shows real-time stock status badges (`In Stock`, `Low Stock`, `Out of Stock`), reorder points, category associations, and live asset cost valuation.
-4. **[02-products.png](file:///c:/Users/Heyru/Desktop/projects/BizFlow-AI/artifacts/upwork-showcase/screenshots/02-products.png)** — **Product Catalog Management (`/[slug]/products`)**  
-   Displays categorized retail SKUs, unit pricing, barcode metadata, and active catalog filters across 5 product categories.
-5. **[05-sales-history.png](file:///c:/Users/Heyru/Desktop/projects/BizFlow-AI/artifacts/upwork-showcase/screenshots/05-sales-history.png)** — **Sales Ledger & Transaction Filtering (`/[slug]/sales`)**  
-   Presents searchable completed and partially returned orders with cashier attribution, payment badges, and totals.
-6. **[06-sale-detail.png](file:///c:/Users/Heyru/Desktop/projects/BizFlow-AI/artifacts/upwork-showcase/screenshots/06-sale-detail.png)** — **Itemized Sale Detail & Margin Visibility (`/[slug]/sales/[id]`)**  
-   Breaks down `SAL-20261201-0001` line items, unit prices, unit costs, tax breakdown, and payment method settlement.
-7. **[07-customers.png](file:///c:/Users/Heyru/Desktop/projects/BizFlow-AI/artifacts/upwork-showcase/screenshots/07-customers.png)** — **Customer Directory (`/[slug]/customers`)**  
-   Lists B2B and retail shopper accounts with contact metadata, notes, and profile drill-down links.
-8. **[08-employees.png](file:///c:/Users/Heyru/Desktop/projects/BizFlow-AI/artifacts/upwork-showcase/screenshots/08-employees.png)** — **Workforce RBAC & Team Invitations (`/[slug]/employees`)**  
-   Illustrates active `Owner`, `Manager`, and `Cashier` role assignments and role-protection governance.
+1. **[01-dashboard.png](screenshots/01-dashboard.png)** — **Multi-Tenant Business Workspace (`/[slug]/dashboard`)** — Highlights organization metadata, country/currency/timezone formatting (`USD`, `Africa/Addis_Ababa`), active RBAC role badge (`Owner`), and primary module navigation.
+2. **[04-pos-sales.png](screenshots/04-pos-sales.png)** — **Live Point of Sale Checkout (`/[slug]/pos`)** — Demonstrates fast item lookup, live cart calculation, attached wholesale customer (`Blue Nile Cafe Group`), order-level discount (`$5.00`), and automated `Standard VAT (15%)` computation.
+3. **[03-inventory.png](screenshots/03-inventory.png)** — **Inventory Levels & Replenishment Control (`/[slug]/inventory`)** — Shows real-time stock status badges (`In Stock`, `Low Stock`, `Out of Stock`), reorder points, category associations, and live asset cost valuation.
+4. **[02-products.png](screenshots/02-products.png)** — **Product Catalog Management (`/[slug]/products`)** — Displays categorized retail SKUs, unit pricing, barcode metadata, and active catalog filters across 5 product categories.
+5. **[05-sales-history.png](screenshots/05-sales-history.png)** — **Sales Ledger & Transaction Filtering (`/[slug]/sales`)** — Presents searchable completed and partially returned orders with cashier attribution, payment badges, and totals.
+6. **[06-sale-detail.png](screenshots/06-sale-detail.png)** — **Itemized Sale Detail & Margin Visibility (`/[slug]/sales/[id]`)** — Breaks down `SAL-20261201-0001` line items, unit prices, unit costs, tax breakdown, and payment method settlement.
+7. **[07-customers.png](screenshots/07-customers.png)** — **Customer Directory (`/[slug]/customers`)** — Lists B2B and retail shopper accounts with contact metadata, notes, and profile drill-down links.
+8. **[08-employees.png](screenshots/08-employees.png)** — **Workforce RBAC & Team Invitations (`/[slug]/employees`)** — Illustrates active `Owner`, `Manager`, and `Cashier` role assignments and role-protection governance.
 
 ---
 
 ## 68-Second Product Walkthrough Video (Mute-Friendly, Dark Mode)
 
-- **File:** [bizflow-ai-demo-90s.mp4](file:///c:/Users/Heyru/Desktop/projects/BizFlow-AI/artifacts/upwork-showcase/video/bizflow-ai-demo-90s.mp4)
+- **File:** [bizflow-ai-demo-90s.mp4](video/bizflow-ai-demo-90s.mp4)
 - **Specs:** `1920x1080` (`16:9`, Dark Mode), `30 FPS`, H.264 (`libx264`, `yuv420p`), `68.00s` duration (inside Upwork's `60–90s` window), `2,242,202` bytes
 - **Mute-Friendly Design:** Step-by-step lower-third text captions explain every action clearly without relying on audio narration.
 - **Walkthrough Flow:**

@@ -3,7 +3,7 @@
 **Feature Branch**: `005-customers-sales`  
 **Created**: 2026-11-17  
 **Updated**: 2026-11-17 (Revision 2.6 -- Obligation Lock & Canonical Normalization Hardening)  
-**Status**: Ready for Planning  
+**Status**: Implemented & Verified *(Historical Specification Preserved — see [Feature 005 Reference](../../docs/features/005-customers-sales.md))*
 **Input**: User description: `# BIZFLOW AI -- FEATURE 005: CUSTOMERS & SALES`
 
 ---

@@ -118,3 +118,24 @@
 
 
 
+
+
+---
+
+## Final Pre-Commit Remediation, Commits & Post-Commit Audit (`2026-12-20` – `2026-12-24`)
+
+1. **Defect A — Redundant Payment Index Removed (`supabase/migrations/20261220000043_drop_redundant_payments_index.sql`)**:
+   - Dropped redundant `public.idx_payments_org_created` while preserving `public.idx_payments_org_created_cover` and all companion indexes (`indisvalid = true`, `indisready = true`), leaving migrations `1`–`42` untouched.
+2. **Defect B — Stale Dashboard KPI Fallback Eliminated (`src/components/dashboard/business-overview-dashboard.tsx`)**:
+   - Replaced `overviewQuery.data ?? initialSummary` with `const activeSummary = overviewQuery.data ?? null;`, synchronized header period display (`displayedFromDate` / `displayedToDate`), and added explicit `dashboard-period-loading` and `dashboard-period-error-state` views so previous-period KPIs never render beneath a failed preset/custom range alert.
+   - Added unit regression coverage in `tests/unit/analytics/business-overview-dashboard.test.tsx` (`3/3` passed) and extended `tests/integration/analytics/architecture-and-security-audit.test.ts` (`4/4` passed) for Migration `43`.
+3. **Final Post-Remediation Verification (`2026-12-20`)**:
+   - `npm run typecheck`, `npm run lint`, and `npm run build`: Passed (exit `0`).
+   - Complete Vitest suite (`npx vitest run`): **`203/203` files passed, `2,222/2,222` tests passed** (exit `0`).
+   - Feature 007 E2E (`npx playwright test tests/e2e/analytics/ --reporter=list`): **`2/2` passed** (exit `0`).
+   - Full Playwright suite (`npx playwright test --reporter=list`): Two runs finished **`74/75` passed** (Run 1: `sales-history-and-receipt.spec.ts` #4 failed once, passed `4/4` on rerun; Run 2: `dashboard-overview.e2e.ts` dual-org default redirect landed on `Beta` instead of `Alpha`, passed `1/1` on rerun and `sales-history-and-receipt.spec.ts` passed `4/4`).
+4. **Git Commit History (`007-dashboard-analytics`)**:
+   - Committed cleanly across 10 phase/US commits (`13c578c` through `b52a142`).
+5. **Remote DB & Offline Re-Verification (`2026-12-21` – `2026-12-24`)**:
+   - Linked remote production database (`BizFlow-AI`, ref `lzamaipzrabnscpolnba`) verified at **`43/43` migrations synced** and seeded with authorized demo data (`run_id = f007-prod-demo-seed-20261221-v1`) across all 3 organizations with `0` financial/inventory reconciliation mismatches.
+   - Documentation audit offline checks (`2026-12-24`): `npm run typecheck` (exit `0`), `npm run lint` (`0` warnings/errors, exit `0`), `npm run test:unit` (`131/131` files, `1,443/1,443` tests passed, exit `0`).

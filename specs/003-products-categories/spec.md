@@ -4,13 +4,13 @@
 **Feature Name**: Products & Categories
 **Feature Branch**: `003-products-categories`
 **Created**: 2026-11-06
-**Status**: Approved (Final Corrections Verified — Ready for Planning)
+**Status**: Implemented & Verified *(Historical Specification Preserved — see [Feature 003 Reference](../../docs/features/003-products-categories.md))*
 **Development Phase**: Web MVP
 **Governing Documents**:
-- [BizFlow AI Constitution v1.1.0](file:///c:/Users/Heyru/Desktop/projects/BizFlow-AI/.specify/memory/constitution.md)
-- [Master Project Blueprint](file:///c:/Users/Heyru/Desktop/projects/BizFlow-AI/docs/MASTER_PROJECT_BLUEPRINT.md)
-- [Feature 001 Specification & Architecture](file:///c:/Users/Heyru/Desktop/projects/BizFlow-AI/specs/001-auth-organization/spec.md)
-- [Feature 002 Specification & Architecture](file:///c:/Users/Heyru/Desktop/projects/BizFlow-AI/specs/002-employee-rbac/spec.md)
+- [BizFlow AI Constitution v1.1.0](../../.specify/memory/constitution.md)
+- [Master Project Blueprint](../../docs/MASTER_PROJECT_BLUEPRINT.md)
+- [Feature 001 Specification & Architecture](../001-auth-organization/spec.md)
+- [Feature 002 Specification & Architecture](../002-employee-rbac/spec.md)
 
 **Input**: User description: "Feature 003: Products & Categories establishes the product catalog foundation for BizFlow AI. It allows authorized retail employees to create product categories, organize products into categories, register products, edit product information, view product details, search and filter products, manage product availability/status, archive products, and maintain unique product identifiers within the correct organization. The feature must integrate naturally with the existing BizFlow AI architecture, authentication, organization membership, RBAC, PostgreSQL security model, and future inventory and sales modules."
 

@@ -4,7 +4,7 @@
 
 **Created**: 2026-10-30
 
-**Status**: Draft
+**Status**: Implemented & Verified *(Historical Specification Preserved — see [Feature 001 Reference](../../docs/features/001-auth-organization.md))*
 
 **Input**: User description: "We are beginning Feature 001: Authentication and Organization Foundation for BizFlow AI. Provide a secure foundation that allows users to register, authenticate, manage their account, create organizations, and access organizations to which they belong in a multi-tenant retail SaaS environment."
 

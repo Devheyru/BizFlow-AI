@@ -1,5 +1,8 @@
 # Horizon Retail & Supplies — Temporary Demo Data Inventory
 
+> [!NOTE]
+> **Historical Local Demo Record (`2026-12-01`)**: Documents the temporary local showcase dataset used for Features `001`–`005` media capture (distinct from subsequent production demo seeding recorded in [docs/PROJECT_STATUS.md](../../docs/PROJECT_STATUS.md)).
+
 All records below live **exclusively** in the local Supabase instance (`127.0.0.1:54321` / PostgreSQL `127.0.0.1:54322`) and were created solely via authorized Auth Admin user provisioning and domain PostgreSQL RPCs (no production data, no manual SQL balance hacks, and zero modifications to application migrations).
 
 ---

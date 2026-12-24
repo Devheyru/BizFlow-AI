@@ -4,7 +4,7 @@
 **Feature Branch**: `006-invoices-expenses`  
 **Created**: 2026-11-28  
 **Updated**: 2026-11-28 (Project Owner Decisions D1–D5 Approved & Reconciled)  
-**Status**: Approved — Ready for `/plan`  
+**Status**: P0 Implemented & Verified *(Optional P1 `FR-014` Pending; Historical Specification Preserved — see [Feature 006 Reference](../../docs/features/006-invoices-expenses.md))*
 **Development Phase**: Web MVP (Aligned with Planned Flutter Companion API Architecture)  
 **Governing Documents**:
 - [BizFlow AI Constitution v1.1.0](../../.specify/memory/constitution.md)

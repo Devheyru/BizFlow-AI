@@ -2,11 +2,11 @@
 
 **Feature Branch**: `002-employee-rbac`  
 **Created**: 2026-11-03  
-**Status**: Draft  
+**Status**: Implemented & Verified *(Historical Specification Preserved — see [Feature 002 Reference](../../docs/features/002-employee-rbac.md))*
 **Governing Documents**:
-- [BizFlow AI Constitution v1.1.0](file:///c:/Users/Heyru/Desktop/projects/BizFlow-AI/.specify/memory/constitution.md)
-- [Master Project Blueprint](file:///c:/Users/Heyru/Desktop/projects/BizFlow-AI/docs/MASTER_PROJECT_BLUEPRINT.md)
-- [Feature 001 Specification & Architecture](file:///c:/Users/Heyru/Desktop/projects/BizFlow-AI/specs/001-auth-organization/spec.md)
+- [BizFlow AI Constitution v1.1.0](../../.specify/memory/constitution.md)
+- [Master Project Blueprint](../../docs/MASTER_PROJECT_BLUEPRINT.md)
+- [Feature 001 Specification & Architecture](../001-auth-organization/spec.md)
 
 ---
 
