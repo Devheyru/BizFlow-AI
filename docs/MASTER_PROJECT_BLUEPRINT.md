@@ -5,8 +5,12 @@
 **Product Type:** AI-Powered Retail Business Management SaaS  
 **Platforms:** Web Application + Flutter Mobile Application  
 **Development Approach:** Specification-Driven Development (SDD)  
-**Project Status:** Features 001, 002, 003, and 004 completed; production-verified and ready for Feature 005 (Customers & Sales)  
+**Project Status:** Features 001–005 and 007 implemented; Feature 006 P0 implemented (historically reported as production-verified before Feature 007, not independently re-verified from workspace; optional P1 `FR-014` pending); Feature 008 (AI) and Features 009–014 (Flutter/API) planned — see [PROJECT_STATUS.md](./PROJECT_STATUS.md)
+
 **Primary Objective:** Build a production-quality, multi-tenant retail management platform suitable for real-world use and international freelance portfolio presentation.
+
+> [!NOTE]
+> **Historical Blueprint Synchronization (`2026-12-24`)**: This document preserves the original product vision, multi-platform roadmap, and Feature 001–014 architecture plan. Feature implementation statuses below have been synchronized against the actual codebase (`43` migrations). For detailed as-built technical specifications, test runs, and deployment state, see [docs/PROJECT_STATUS.md](./PROJECT_STATUS.md) and [docs/ARCHITECTURE.md](./ARCHITECTURE.md).
 
 ---
 
@@ -372,7 +376,7 @@ Suggested stock movement types:
 
 ### Feature 005 — Customers & Sales
 
-**Status: NEXT ACTIVE MILESTONE**
+**Status: COMPLETED**
 
 **Priority: P1**
 
@@ -422,6 +426,8 @@ Payment methods should be configurable, with support for cash, bank transfer, an
 
 ### Feature 006 — Invoices & Expenses
 
+**Status: P0 COMPLETED (Optional P1 `FR-014` Duplicate-as-Draft Pending)**
+
 **Priority: P1**
 
 **Objective:** Provide financial document generation and expense tracking.
@@ -468,7 +474,11 @@ Expense functionality:
 
 ### Feature 007 — Dashboard & Analytics
 
+**Status: COMPLETED (Branch `007-dashboard-analytics`, Pending Merge/Deploy Verification)**
+
 **Priority: P1**
+
+*(As-built note: Per approved decision `C2: A`, Feature 007 reports costed POS Gross Profit only with explicit uncosted disclosures and separate Active Operating Expenses; Accounting Net Profit is intentionally excluded.)*
 
 **Objective:** Give business owners an overview of business performance.
 
@@ -505,6 +515,8 @@ Reporting functionality:
 **Important:** Financial metrics must have explicit definitions. Revenue, gross profit, net profit, cash received, and outstanding invoices must not be treated as interchangeable values.
 
 ### Feature 008 — AI Business Assistant
+
+**Status: PLANNED / NOT STARTED**
 
 **Priority: P2**
 
@@ -1117,18 +1129,16 @@ BizFlow AI will be considered portfolio-ready when:
 |---|---|
 | Project specification and foundation | Completed |
 | Feature 001 — Authentication & Organizations | Completed |
-| Production Supabase database | Deployed |
-| Production web deployment | Deployed |
-| Initial production smoke tests | Passed |
-| Feature 002 — Employee Management & RBAC | Not started |
-| Feature 003 — Products & Categories | Not started |
-| Feature 004 — Inventory Management | Not started |
-| Feature 005 — Customers & Sales | Not started |
-| Feature 006 — Invoices & Expenses | Not started |
-| Feature 007 — Dashboard & Analytics | Not started |
+| Feature 002 — Employee Management & RBAC | Completed |
+| Feature 003 — Products & Categories | Completed |
+| Feature 004 — Inventory Management | Completed |
+| Feature 005 — Customers & Sales | Completed |
+| Feature 006 — Invoices & Expenses | P0 Completed (reported as production-verified before Feature 007; not independently re-verified from workspace; `FR-014` P1 pending) |
+| Feature 007 — Dashboard & Analytics | Implemented on `007-dashboard-analytics` (43 migrations synced on remote DB; web deploy pending merge) |
 | Feature 008 — AI Business Assistant | Not started |
-| Flutter mobile application | Not started |
-| Final portfolio and case study | Not started |
+| Shared `/api/v1` REST API | Deferred to Features 009–010 |
+| Flutter mobile application (Features 009–014) | Not started |
+| Final portfolio case study | In progress (Features 001–005 visual showcase captured) |
 
 ---
 
@@ -1155,6 +1165,6 @@ After implementation:
 
 Do not unnecessarily repeat completed planning work. Do not implement future features outside the approved scope of the current feature.
 
-**Immediate next milestone: Feature 002 — Employee Management & Role-Based Access Control.**
+**Current implementation status & next milestone**: Features `001`–`007` are implemented (`006` P0; see [docs/PROJECT_STATUS.md](./PROJECT_STATUS.md)). The next roadmap milestones are merging/verifying Feature 007 deployment, Feature 008 (AI Business Assistant), and shared `/api/v1` + Flutter companion clients (Features 009–014).
 
 The long-term objective is to deliver one integrated, secure, production-quality retail management SaaS across web and mobile platforms.

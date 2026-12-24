@@ -1,336 +1,133 @@
 # BizFlow AI — Production Deployment Guide
 
-> **Target Architecture**: Next.js 15 App Router on Vercel + Managed PostgreSQL & GoTrue Auth on Supabase Cloud + Custom Transactional SMTP Provider.
-
----
-
-## Table of Contents
-
-1. [Deployment Architecture](#1-deployment-architecture)
-2. [Required Accounts and Services](#2-required-accounts-and-services)
-3. [Environment Variables Specification](#3-environment-variables-specification)
-4. [Supabase Production Setup](#4-supabase-production-setup)
-5. [Database Migration Deployment](#5-database-migration-deployment)
-6. [Custom SMTP Configuration](#6-custom-smtp-configuration)
-7. [Vercel Project Setup](#7-vercel-project-setup)
-8. [Supabase Authentication URL Configuration](#8-supabase-authentication-url-configuration)
-9. [Custom Domain Setup](#9-custom-domain-setup)
-10. [Production Verification Checklist](#10-production-verification-checklist)
-11. [Rollback and Disaster Recovery](#11-rollback-and-disaster-recovery)
-12. [Common Deployment Issues & Troubleshooting](#12-common-deployment-issues--troubleshooting)
+> **Target Architecture**: Next.js 15 App Router on Vercel + Managed PostgreSQL 17 & GoTrue Auth/Storage on Supabase Cloud + Resend Transactional Email.
 
 ---
 
 ## 1. Deployment Architecture
 
-BizFlow AI follows a modern edge-and-cloud multi-tenant SaaS topology:
-
-```
+```text
 [ Client Web Browser ]
          │
          ▼
-[ Vercel Edge Network ]
-  ├── Edge Middleware (src/middleware.ts) — Session refresh, route gating, redirect sanitization
-  ├── React Server Components (RSC) — Server-side tenant context resolution (src/lib/auth/context.ts)
-  └── Server Actions (src/actions/*) — Zod runtime boundary validation & business logic
+[ Vercel Edge & Node.js Runtime ]
+  ├── Middleware (src/middleware.ts) — Session refresh, verification gate, binary route exemptions
+  ├── React Server Components — resolveTenantContext() / getTenantContext()
+  ├── Server Actions (src/actions/*) — Zod validation, hasPermission(), revalidatePath()
+  └── Route Handlers (Node.js) — /api/auth/callback, /invoices/[id]/pdf, /reports/export/(csv|pdf)
          │
          ├──► [ Supabase Managed Platform ]
-         │     ├── GoTrue Auth Service — Cryptographic JWT signing & PKCE code exchange
-         │     └── PostgreSQL 15/17 Engine
-         │           ├── Universal FORCE ROW LEVEL SECURITY (RLS) on all tenant tables
-         │           ├── Controlled SECURITY DEFINER Stored Procedures & Invariant Triggers
-         │           └── Tables: profiles, organizations, organization_memberships,
-         │                       organization_audit_events, recovery_grants
+         │     ├── GoTrue Auth — PKCE exchange, JWTs, email confirmation, recovery AMR
+         │     ├── Storage — Private buckets: product-images & expense-attachments
+         │     └── PostgreSQL 17 — 32 public tables (43 migrations), FORCE RLS, SECURITY DEFINER RPCs
          │
-         └──► [ Custom Transactional SMTP Provider ]
-               └── Resend / SendGrid / Amazon SES / Postmark — Delivery of verification & recovery emails
+         └──► [ Resend (SMTP & REST API) ]
+               ├── Supabase Auth SMTP — verification & password recovery emails
+               └── Server Action REST API — Feature 002 workforce invitation emails
 ```
 
 ---
 
-## 2. Required Accounts and Services
+## 2. Environment Variables Specification
 
-Before initiating production deployment, ensure access to the following accounts:
+Runtime environment variables are validated by Zod in [`src/lib/env.ts`](../src/lib/env.ts) (see [`.env.example`](../.env.example)).
 
-1. **GitHub**: Repository hosting with permissions to configure webhooks/deployments.
-2. **Vercel Account**: For hosting the Next.js 15 application (Pro or Hobby tier).
-3. **Supabase Cloud Account**: Organization and project on [supabase.com](https://supabase.com).
-4. **Custom Transactional SMTP Provider**:
-   - Recommended: [Resend](https://resend.com), [SendGrid](https://sendgrid.com), [Postmark](https://postmarkapp.com), or [AWS SES](https://aws.amazon.com/ses/).
-   - A verified domain with active SPF, DKIM, and DMARC DNS records.
-5. **DNS Provider**: Cloudflare, Namecheap, Route 53, or GoDaddy for custom domain mapping.
+| Variable | Scope | Purpose | Notes |
+| :--- | :--- | :--- | :--- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Public | Managed Supabase API URL (`https://<ref>.supabase.co`) | Required |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public | Supabase anonymous key safe for browser clients | Required |
+| `NEXT_PUBLIC_APP_URL` | Public | Canonical HTTPS app URL (critical for auth & invitation links) | Required in production |
+| `RECOVERY_GRANT_SECRET` | **Server-Only** | Dedicated 32-byte secret (`openssl rand -hex 32`) for HMAC-SHA256 recovery grants | Required for password recovery; never expose |
+| `RESEND_API_KEY` | **Server-Only** | Resend REST API key (`re_...`) for employee invitations | Required in production for invites |
+| `EMAIL_FROM` | **Server-Only** | Verified sender address (`BizFlow AI <noreply@yourdomain.com>`) | Must match verified Resend domain |
+| `SUPABASE_SERVICE_ROLE_KEY` | **Server-Only** | Privileged admin key used only for local test harnesses & maintenance scripts | Optional for runtime web app; **never** expose or use in analytics routes |
 
----
-
-## 3. Environment Variables Specification
-
-The application validates environment variables at runtime using Zod in [`src/lib/env.ts`](../src/lib/env.ts).
-
-### Production Environment Variables
-
-| Variable Name | Scope | Purpose | Example Value | Where to Configure |
-| :--- | :--- | :--- | :--- | :--- |
-| `NEXT_PUBLIC_SUPABASE_URL` | Public / Client & Server | Managed Supabase API Gateway URL | `https://xyzcompany.supabase.co` | Vercel Environment Variables |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public / Client & Server | Supabase anonymous API key safe for browser requests | `eyJhbGciOi...` | Vercel Environment Variables |
-| `NEXT_PUBLIC_APP_URL` | Public / Client & Server | Canonical public URL of the application. **Critical for email callback links.** | `https://bizflow.ai` | Vercel Environment Variables |
-| `RECOVERY_GRANT_SECRET` | **Server-Only Secret** | Dedicated 32-byte cryptographic secret (represented as 64 hex characters with 256 bits of true entropy, min. 32 chars) strictly used for HMAC-SHA256 signing and verification of password recovery grants. **NEVER expose to client.** | Generate with `openssl rand -hex 32` | Vercel Environment Variables |
-| `SUPABASE_SERVICE_ROLE_KEY` | **Server-Only Secret** (Optional in Web App) | Privileged admin key. Used server-side for integration test harnesses and database administrative maintenance. **NEVER expose to client.** | `eyJhbGciOi...` | Vercel Environment Variables (Optional for web runtime) |
-| `RESEND_API_KEY` | **Server-Only Secret** | Secret API key for Resend transactional email dispatch (`https://api.resend.com/emails`). Mandatory in production for employee invitations. **NEVER expose to client.** | `re_123456789...` | Vercel Environment Variables |
-| `EMAIL_FROM` | **Server-Only Setting** | Verified sender address matching your verified custom domain in Resend. Unverified fallback senders are strictly prohibited. | `BizFlow AI <noreply@bizflow.ai>` | Vercel Environment Variables |
-
-> **CRITICAL SECURITY NOTE ON SECRET ENTROPY & HANDLING**:
-> - **Entropy Requirement**: A 32-character human-readable password does NOT contain 256 bits of entropy. For production, generate a cryptographically random 32-byte secret using `openssl rand -hex 32`. This produces a 64-character hexadecimal string representing 256 bits of true cryptographic entropy.
-> - **Direct Vercel Configuration**: Use the generated 64-character hex string directly in Vercel's `RECOVERY_GRANT_SECRET` environment variable for Production and Preview environments.
-> - **Zero Fallback & Zero Reuse**: Never reuse the local `.env.local` secret in production. Neither `SUPABASE_SERVICE_ROLE_KEY` nor `SUPABASE_JWT_SECRET` is ever used as a fallback for recovery grants.
-> - **Confidentiality**: Never commit real secrets to GitHub, and never paste production secrets into external AI chatbots or third-party loggers.
-> - **Server Isolation**: `src/lib/auth/recovery.ts` is explicitly gated with `import "server-only";` to guarantee it cannot be bundled into client components.
-> - **Node.js Runtime Enforcement**: Route handlers utilizing Node crypto primitives (such as `src/app/api/auth/callback/route.ts`) explicitly enforce `export const runtime = "nodejs";`.
+> [!CAUTION]
+> Generate a unique 64-character hex `RECOVERY_GRANT_SECRET` (`openssl rand -hex 32`) per environment. Never reuse `.env.local` secrets in Vercel Production/Preview, and never use `SUPABASE_SERVICE_ROLE_KEY` as a fallback.
 
 ---
 
-## 4. Supabase Production Setup
+## 3. Supabase Production Setup & Migrations (`43` Total)
 
-### Step 4.1: Create a Production Project
+All `43` sequential SQL migrations live in [`supabase/migrations/`](../supabase/migrations/) covering Features `001`–`007`:
 
-1. Log in to [Supabase Dashboard](https://supabase.com/dashboard).
-2. Click **New Project** and select your organization.
-3. Choose a project name (e.g., `bizflow-ai-production`).
-4. Generate a strong, secure database password and store it in a password manager.
-5. Select a geographic region closest to your primary user base (e.g., `us-east-1` or `eu-central-1`).
-6. Select **PostgreSQL 15** or **PostgreSQL 17**.
-
-### Step 4.2: Retrieve Production API Keys & Generate Secrets
-
-1. Navigate to **Project Settings** → **API**:
-   - **Project URL**: Copy this for `NEXT_PUBLIC_SUPABASE_URL`.
-   - **anon public**: Copy this for `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
-   - **service_role secret**: Copy this for `SUPABASE_SERVICE_ROLE_KEY` (if running administrative test suites against the database).
-2. Generate your dedicated `RECOVERY_GRANT_SECRET` in a secure terminal:
-   ```bash
-   openssl rand -hex 32
-   ```
-   This generates a 64-character hexadecimal string representing 32 random bytes (256 bits of true cryptographic entropy). Store this securely and configure it directly in Vercel as `RECOVERY_GRANT_SECRET`.
-
----
-
-## 5. Database Migration Deployment
-
-BizFlow AI maintains eight sequential SQL migrations in [`supabase/migrations/`](../supabase/migrations). All migrations are idempotent, contain zero seed data, enforce universal `FORCE ROW LEVEL SECURITY`, and have fixed `search_path` configurations.
-
-### Migration Inventory
-
-| # | Migration File | Purpose |
+| Range | Feature / Scope | Highlight Objects |
 | :-: | :--- | :--- |
-| **01** | `20261031000001_auth_organization_schema.sql` | Enums (`app_role`, `membership_status`), tables (`profiles`, `organizations`, `organization_memberships`, `organization_audit_events`), creator-bound uniqueness |
-| **02** | `20261031000002_auth_triggers.sql` | `handle_new_user()` auto-profile trigger, `trg_check_owner_invariant` single-owner trigger |
-| **03** | `20261031000003_security_helpers.sql` | `is_email_verified()`, `get_user_organization_ids()`, `is_org_member()` helpers |
-| **04** | `20261031000004_rls_policies.sql` | Universal `FORCE ROW LEVEL SECURITY` across all tables, deny-all direct client mutation on memberships |
-| **05** | `20261031000005_tenant_isolation_helpers.sql` | Hardened `user_belongs_to_org()` security definer helper |
-| **06** | `20261031000006_fix_search_path_and_rls.sql` | Fixed explicit `search_path = public` across all stored procedures |
-| **07** | `20261031000007_profile_update_and_audit.sql` | Hardened profile updates and audit logging procedures |
-| **08** | `20261031000008_recovery_grants.sql` | `recovery_grants` table, `create_recovery_grant()`, `verify_recovery_grant()`, atomic row-locking `consume_recovery_grant()` |
+| `01`–`08` | **F001: Auth & Organizations** | `profiles`, `organizations`, `organization_memberships`, `organization_audit_events`, `recovery_grants`, RLS & triggers (`05_security_hardening`, `06_security_remediation`, `07_create_organization_rpc`, `08_recovery_grants`) |
+| `09` | **F002: Employees & RBAC** | `organization_invitations`, `permissions`, `role_permissions`, `check_user_permission`, member/invitation RPCs |
+| `10`–`16` | **F003: Products & Categories** | `product_categories`, `products`, `product_costs`, private `product-images` bucket, HTTPS `image_url` hardening, OCC updates |
+| `17`–`20` | **F004: Inventory & Stock** | `inventory`, `stock_movements`, `stock_movement_costs`, `zero_delta_stocktakes`, `_execute_inventory_mutation_core`, UOM precision |
+| `21`–`25` | **F005: Customers & Sales** | `customers`, `organization_tax_settings`, `sale_sequences`, `sales`, `sale_items`, `payments`, `sale_returns`, `sale_return_items`, `refunds` |
+| `26`–`32` | **F006: Invoices & Expenses** | `financial_sequences`, `invoices`, `invoice_items`, `invoice_payments`, `expense_categories`, `expenses`, `expense_attachments`, `expense_attachment_upload_intents`, private `expense-attachments` bucket, TUS disabled |
+| `33`–`37` | **Catalog & Context Perf** | `get_permitted_organization_ids` InitPlan RLS, `get_tenant_context_payload`, GIN `fastupdate=off` & covering indexes |
+| `38`–`43` | **F007: Dashboard & Analytics** | 4 permissions (`53` total), parallel card-group & report RPCs, `log_report_export`, performance tuning, redundant `idx_payments_org_created` removal |
 
-### Deployment Methods
+See [docs/DATABASE.md](./DATABASE.md) for full table and file inventory.
 
-#### Option A: Supabase CLI (Recommended)
+### Applying & Verifying Remote Migrations
 
-1. Authenticate the CLI with your Supabase account:
-   ```bash
-   npx supabase login
-   ```
-2. Link your local project directory to your remote production Supabase project:
-   ```bash
-   npx supabase link --project-ref <your-production-project-ref>
-   ```
-3. Push all migrations:
-   ```bash
-   npx supabase db push
-   ```
-4. Verify migration status:
-   ```bash
-   npx supabase migration list
-   ```
+```powershell
+# Authenticate and link to the production project
+npx supabase login
+npx supabase link --project-ref <your-production-project-ref>
 
-#### Option B: Supabase Dashboard SQL Editor
+# Inspect local vs remote migration status before applying anything
+npx supabase migration list --remote
 
-If executing migrations manually via the Supabase Dashboard SQL Editor, execute them strictly in numeric sequence (`01` through `08`).
+# Push unapplied migrations cleanly (requires explicit release approval)
+npx supabase db push
 
----
-
-## 6. Email Configuration (Resend)
-
-BizFlow AI requires email delivery across two distinct architectural channels:
-1. **Supabase GoTrue Auth**: Delivery of account registration verification links and password recovery emails via SMTP.
-2. **Feature 002 Employee Invitations**: Delivery of workforce invitation acceptance links directly from Next.js Server Actions via Resend's native REST API (`https://api.resend.com/emails`).
-
-> **WARNING**: Supabase's built-in default email service has a strict rate limit of **30 emails per hour**. In production, using the default service will cause user registration and password recovery emails to fail. A custom SMTP provider is mandatory.
-
-### Step 6.1: Setting Up Custom SMTP for Supabase Auth
-
-1. Sign up at [Resend](https://resend.com) and add your custom domain (e.g., `bizflow.ai`).
-2. Add the DKIM, SPF, and DMARC records to your DNS provider.
-3. Create an API Key in Resend with sending permissions.
-4. In the Supabase Dashboard, navigate to **Project Settings** → **Authentication** → **SMTP Settings**:
-   - **Enable Custom SMTP**: `ON`
-   - **Sender email**: `noreply@bizflow.ai` (or your verified domain email)
-   - **Sender name**: `BizFlow AI`
-   - **Host**: `smtp.resend.com`
-   - **Port**: `465` (SSL) or `587` (TLS)
-   - **Username**: `resend`
-   - **Password**: `<your-resend-api-key>`
-5. Click **Save** and test by clicking **Send test email**.
-
-### Step 6.2: Configuring Resend REST API for Employee Invitations (Vercel)
-
-For Feature 002 employee invitations, Next.js Server Actions execute decoupled email delivery outside database transactions using Resend's native HTTPS REST API.
-
-1. In the Vercel Dashboard, navigate to your project's **Settings** → **Environment Variables**:
-   - `RESEND_API_KEY`: Set to your Resend API key (`re_...`). Available for Production and Preview environments.
-   - `EMAIL_FROM`: Set to your verified sender address matching the domain verified in Resend (e.g. `BizFlow AI <noreply@bizflow.ai>`).
-2. Production fails safely with `EMAIL_DELIVERY_FAILED` if either `RESEND_API_KEY` or `EMAIL_FROM` is missing or invalid. Unverified fallback senders are strictly prohibited.
-
----
-
-## 7. Vercel Project Setup
-
-### Step 7.1: Import Repository
-
-1. Log in to [Vercel](https://vercel.com).
-2. Click **Add New...** → **Project**.
-3. Select your Git provider (GitHub) and import `BizFlow-AI`.
-4. Configure project settings:
-   - **Framework Preset**: Next.js
-   - **Root Directory**: `./`
-   - **Build Command**: `npm run build` (or leave default `next build`).
-   - **Output Directory**: `.next` (default).
-   - **Install Command**: `npm install` (default).
-   - **Node.js Version**: Select `20.x` or `22.x` under Project Settings → General.
-
-### Step 7.2: Add Environment Variables in Vercel
-
-In the project setup screen (or under **Settings** → **Environment Variables**), add the following:
-
-| Key | Value | Target Environments |
-| :--- | :--- | :--- |
-| `NEXT_PUBLIC_SUPABASE_URL` | `https://<project-ref>.supabase.co` | Production, Preview, Development |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `<production-anon-key>` | Production, Preview, Development |
-| `NEXT_PUBLIC_APP_URL` | `https://<your-custom-domain.com>` | Production |
-| `RECOVERY_GRANT_SECRET` | `<64-hex-character-secret>` | Production, Preview |
-| `SUPABASE_SERVICE_ROLE_KEY` | `<production-service-role-key>` (Optional) | Production, Preview |
-
-> **Preview Environment Note**: For Vercel Preview deployments, set `NEXT_PUBLIC_APP_URL` to `https://$VERCEL_URL` or configure branch-specific environment variables.
-
-### Step 7.3: Deploy
-
-Click **Deploy**. Vercel will clone the repository, run `npm install`, compile the production build (`npm run build`), and provision edge network endpoints.
-
----
-
-## 8. Supabase Authentication URL Configuration
-
-For security, Supabase Auth will reject callbacks and redirects to domains not explicitly listed in the project's URL Configuration.
-
-In the Supabase Dashboard, navigate to **Authentication** → **URL Configuration**:
-
-### Step 8.1: Site URL
-Set the **Site URL** to your canonical production URL:
-```text
-https://bizflow.ai
-```
-*(Or your Vercel deployment URL if no custom domain is attached yet, e.g., `https://bizflow-ai.vercel.app`)*
-
-### Step 8.2: Redirect URLs
-Add the following exact redirect URLs to the **Redirect URLs** list:
-
-```text
-https://bizflow.ai/api/auth/callback
-https://bizflow.ai/api/auth/callback?next=/reset-password
-https://bizflow-ai.vercel.app/api/auth/callback
-https://bizflow-ai.vercel.app/api/auth/callback?next=/reset-password
-https://*-your-team.vercel.app/api/auth/callback
-https://*-your-team.vercel.app/api/auth/callback?next=/reset-password
+# Verify remote state read-only
+npx supabase migration list --remote
+npx supabase db query --remote --read-only "SELECT count(*)::int AS migrations, max(version) AS latest FROM supabase_migrations.schema_migrations;"
 ```
 
-### Step 8.3: Auth Provider Policies
-Under **Authentication** → **Providers** → **Email**:
-- **Enable Email provider**: `ON`
-- **Confirm email**: `ON` (Mandatory: unverified accounts are blocked by `is_email_verified()`)
-- **Secure email change**: `ON`
-- **Enable Signups**: `ON`
+- **Storage Bucket Verification**: Confirm both `product-images` and `expense-attachments` exist with `public = false` and `5242880` byte limits. Do not enable TUS resumable uploads on `expense-attachments`.
+- **Scheduled Maintenance Scripts**: `scripts/purge-orphaned-images.ts` (dry-run by default; `--execute`) and `scripts/purge-abandoned-expense-uploads.ts` safely clean abandoned private storage uploads without bypassing upload-intent triggers.
 
 ---
 
-## 9. Custom Domain Setup
+## 4. Custom Email Configuration (Resend)
 
-1. In Vercel, navigate to **Settings** → **Domains**.
-2. Enter your production domain (e.g., `bizflow.ai` and `www.bizflow.ai`).
-3. Add the required DNS records at your domain registrar:
-   - **Apex Domain (`bizflow.ai`)**: A Record pointing to `76.76.21.21`.
-   - **Subdomain (`www.bizflow.ai`)**: CNAME Record pointing to `cname.vercel-dns.com`.
-4. Wait for SSL certificate issuance (Vercel automatically provisions Let's Encrypt certificates).
-5. Update `NEXT_PUBLIC_APP_URL` in Vercel to `https://bizflow.ai`.
-6. Update **Site URL** and **Redirect URLs** in Supabase to match `https://bizflow.ai`.
+1. Verify your domain (SPF, DKIM, DMARC) in [Resend](https://resend.com).
+2. **Supabase Auth SMTP**: Under Supabase Dashboard **Project Settings → Authentication → SMTP Settings**, configure `smtp.resend.com` (port `465`/`587`, username `resend`, password `<RESEND_API_KEY>`, verified sender email) to avoid Supabase's built-in 30 emails/hour rate limit.
+3. **Vercel Invitation Mailer**: Set `RESEND_API_KEY` and `EMAIL_FROM` in Vercel Environment Variables for Feature 002 invitations (`src/lib/email/invitation-mailer.ts`). Missing/invalid production config returns `EMAIL_DELIVERY_FAILED` safely after DB commit.
 
 ---
 
-## 10. Production Verification Checklist
+## 5. Vercel & Supabase Auth Configuration
 
-Execute this smoke test immediately following deployment:
-
-- [ ] **1. Public Route Access**: Navigate to `https://your-domain.com`. Verify redirect to `/sign-in` or landing page.
-- [ ] **2. User Registration**:
-  - Register a new account at `/sign-up`.
-  - Confirm inline password validation rejects simple passwords (< 8 chars, missing uppercase, missing special characters).
-  - Submit valid credentials. Verify transition to `/verify-email`.
-- [ ] **3. Email Delivery**:
-  - Inspect your inbox. Confirm email sender reflects your custom SMTP sender name and address.
-  - Verify confirmation link uses `https://your-domain.com/api/auth/callback`.
-- [ ] **4. Email Confirmation & Onboarding**:
-  - Click verification link.
-  - Confirm PKCE code exchange succeeds and routes to `/onboarding/create-organization`.
-- [ ] **5. Organization Provisioning**:
-  - Fill store details (Store name, ISO country, currency, timezone).
-  - Submit form. Verify atomic creation and transition to `/[slug]/dashboard`.
-  - Confirm tenant header displays the store name, owner badge, and user initials.
-- [ ] **6. In-App Password Change**:
-  - Navigate to `/settings/profile`.
-  - Change password with incorrect current password -> confirms rejection.
-  - Change password with correct current password -> confirms success and revokes other sessions.
-- [ ] **7. Password Recovery**:
-  - Sign out.
-  - Navigate to `/forgot-password`. Enter registered email.
-  - Check inbox for reset link.
-  - Click reset link -> confirm `/reset-password` renders password change form.
-  - Submit new password -> confirm redirect to `/sign-in?reset=success`.
-  - Immediately re-open the same reset link -> confirm page displays **"Invalid or Expired Link"** (verifying atomic single-use nonce consumption).
-- [ ] **8. Cross-Tenant Protection**:
-  - While signed in as User A, attempt navigating to `https://your-domain.com/non-existent-or-unauthorized-org/dashboard`.
-  - Verify page returns **404 Not Found** (confirming anti-enumeration and RLS enforcement).
+1. Import the GitHub repository in Vercel (`Framework: Next.js`, `Build Command: npm run build`, Node.js `20.x` or `22.x`).
+2. Configure all required environment variables from §2 across Production and Preview environments.
+3. In Supabase Dashboard **Authentication → URL Configuration**:
+   - **Site URL**: `https://<your-production-domain>`
+   - **Redirect URLs**:
+     ```text
+     https://<your-production-domain>/api/auth/callback
+     https://<your-production-domain>/api/auth/callback?next=/reset-password
+     ```
+   - **Email Provider Policies**: Confirm email `ON`, Secure email change `ON`, Enable Signups `ON`.
 
 ---
 
-## 11. Rollback and Disaster Recovery
+## 6. Post-Deployment Smoke Verification Checklist
 
-### Vercel Instant Rollback
-If an application bug is detected in production:
-1. In the Vercel Dashboard, navigate to the **Deployments** tab.
-2. Locate the previous stable deployment.
-3. Click the three dots (`...`) and select **Instant Rollback**.
-4. Traffic is immediately redirected to the prior build with zero downtime.
-
-### Database Recovery
-- Supabase Cloud performs automated daily backups (and Point-in-Time Recovery on Pro plans).
-- To restore a backup, navigate to **Project Settings** → **Database** → **Backups**.
+- [ ] **Auth & Onboarding (`F001`)**: Register user, verify email via PKCE callback, create organization, confirm `/[slug]/dashboard` renders cleanly.
+- [ ] **Password Recovery (`F001`)**: Complete `/forgot-password` -> `/reset-password` and confirm immediate link replay shows `"Invalid or Expired Link"`.
+- [ ] **Workforce & RBAC (`F002`)**: Invite an employee (verify Resend delivery), accept invitation, verify Cashier cannot access `/employees` or `/reports`.
+- [ ] **Catalog & Inventory (`F003`–`F004`)**: Create product with private image & cost; verify Cashier sees selling price but zero cost/valuation.
+- [ ] **POS Sales & Returns (`F005`)**: Complete checkout, verify stock deduction in movement history, and execute return/void.
+- [ ] **Invoices, PDFs & Expenses (`F006`)**: Issue invoice, record partial payment, download invoice PDF (`/invoices/[id]/pdf`), create expense with attachment.
+- [ ] **Dashboard, Reports & Exports (`F007`)**: Load `/[slug]/dashboard` and `/[slug]/reports` as Owner/Manager/Cashier; test CSV/PDF export and confirm `organization_audit_events` logs `report.exported`; verify unauthorized/unauthenticated `/reports/export/csv` returns JSON `401`/`403` without HTML redirect.
+- [ ] **Cross-Tenant Anti-Enumeration**: Access `/unauthorized-slug/dashboard` and verify HTTP `404`.
 
 ---
 
-## 12. Common Deployment Issues & Troubleshooting
+## 7. Rollback & Troubleshooting
 
-| Symptom | Cause | Solution |
-| :--- | :--- | :--- |
-| Email verification link redirects to `http://localhost:3000` | `NEXT_PUBLIC_APP_URL` was omitted in Vercel environment variables | Set `NEXT_PUBLIC_APP_URL=https://your-domain.com` in Vercel and redeploy. |
-| Supabase returns `error=redirect_uri_not_allowed` on auth link | Callback URL is missing from Supabase Redirect URLs | Add `https://your-domain.com/api/auth/callback` to **Authentication** → **URL Configuration** in Supabase. |
-| User receives no confirmation emails | Supabase default mailer rate limit exceeded or SMTP credentials invalid | Configure custom SMTP in Supabase under **Authentication** → **SMTP Settings**. |
-| `Invalid environment variables configuration` error during build | Missing `NEXT_PUBLIC_SUPABASE_URL` or `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Add required variables in Vercel Project Settings → Environment Variables. |
-| Reset password page displays "Invalid or Expired Link" immediately | User is not arriving from valid recovery flow or nonce was already consumed | Ensure password reset was initiated via `/forgot-password` email link; single-use nonces cannot be replayed. |
-| Store dashboard returns 404 for authorized user | Organization slug mismatch or membership inactive | Confirm user has an active membership row (`status = 'active'`) in `organization_memberships`. |
+- **Application Rollback**: Use **Vercel Dashboard → Deployments → Instant Rollback** to revert to the previous green build with zero downtime.
+- **Database Recovery**: Migrations are forward-only; never edit already-applied migrations (`01`–`43`). For data recovery, use Supabase automated daily backups / Point-in-Time Recovery (Pro).
+- **Common Issues**:
+  - *Email links redirect to `localhost:3000`*: Verify `NEXT_PUBLIC_APP_URL` in Vercel and Supabase **Site URL** / **Redirect URLs**.
+  - *Invitations commit DB row with `EMAIL_DELIVERY_FAILED` warning*: Check `RESEND_API_KEY` and verified domain match in `EMAIL_FROM`.
+  - *Export route redirects to `/sign-in` instead of returning JSON `401`*: Confirm `src/middleware.ts` includes the binary route exemption regex for `/invoices/.../pdf` and `/reports/export/(csv|pdf)`.
