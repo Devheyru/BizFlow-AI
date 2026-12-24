@@ -1,11 +1,11 @@
 # Feature 003: Products & Categories — Technical Architecture & API Reference
 
-**Feature Branch:** `003-products-categories`
-**Status:** Implemented & Verified (Phases 1–9)
+**Feature Branch:** `003-products-categories` *(merged; catalog RLS/search subsequently optimized in migrations `33`–`37`)*
+**Status:** Implemented & Verified (`63/63` tasks in [Feature 003 Tasks](../../specs/003-products-categories/tasks.md))
 **Governing Documents:**
-- [BizFlow AI Constitution v1.1.0](file:///c:/Users/Heyru/Desktop/projects/BizFlow-AI/.specify/memory/constitution.md)
-- [Feature 003 Specification](file:///c:/Users/Heyru/Desktop/projects/BizFlow-AI/specs/003-products-categories/spec.md)
-- [Feature 003 Data Model](file:///c:/Users/Heyru/Desktop/projects/BizFlow-AI/specs/003-products-categories/data-model.md)
+- [BizFlow AI Constitution v1.1.0](../../.specify/memory/constitution.md)
+- [Feature 003 Specification](../../specs/003-products-categories/spec.md)
+- [Feature 003 Data Model](../../specs/003-products-categories/data-model.md)
 
 ---
 
@@ -66,7 +66,7 @@ CREATE TABLE public.products (
     category_id UUID,
     selling_price NUMERIC(14, 4) NOT NULL CHECK (selling_price >= 0.0000),
     unit_of_measure TEXT NOT NULL CHECK (unit_of_measure IN (
-        'unit', 'piece', 'kg', 'g', 'mg', 'l', 'ml', 'box', 'pack', 'pair', 'meter', 'cm', 'set'
+        'unit', 'piece', 'kg', 'g', 'mg', 'liter', 'ml', 'box', 'pack', 'pair', 'meter', 'cm', 'set'
     )),
     image_url TEXT,
     status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive', 'archived')),
@@ -111,8 +111,10 @@ CREATE TABLE public.product_costs (
 - `uq_products_org_barcode`: Unique partial B-Tree index on `(organization_id, barcode) WHERE barcode IS NOT NULL`.
 - `idx_products_org_status_cat`: Composite B-Tree index on `(organization_id, status, category_id)`.
 - `idx_products_name_prefix`: Pattern matching B-Tree index on `(organization_id, name text_pattern_ops)`.
-- `idx_products_name_trgm`: Trigram GIN index on `(name gin_trgm_ops)`.
-- `idx_product_costs_org`: B-Tree index on `product_costs(organization_id)`.
+- `idx_products_name_trgm`: Trigram GIN index on `(name gin_trgm_ops)` *(recreated in migration `37` `WITH (fastupdate = off)` after redundant composite GIN indexes were dropped in migration `36`)*.
+- `idx_product_costs_org_product`: Covering index `(organization_id, product_id) INCLUDE (cost_price)` added in migration `35` (superseded `idx_product_costs_org`).
+- `idx_products_org_active_name_id`: Partial covering index `(organization_id, name ASC, id ASC) WHERE status IN ('active', 'inactive')` added in migration `37`.
+- **RLS Optimization (Migration `33`)**: `products` and `product_costs` `SELECT` policies evaluate tenant permissions via statement-scoped `public.get_permitted_organization_ids(...)` SubPlan/InitPlan instead of per-row PL/pgSQL `check_user_permission()` calls.
 
 ---
 
@@ -306,9 +308,12 @@ The original end-to-end 400 ms target was **not achieved** for unconstrained sub
 
 ---
 
-## 9. Future Cross-Cutting Optimization: Statement-Level RBAC RLS Inlining (Option A)
+## 9. Subsequent Cross-Cutting Optimization (Implemented in Migrations `33`–`37`)
 
-Option A is documented as a **proposed future cross-cutting engineering task** (not an implemented or approved migration for Feature 003).
+> [!NOTE]
+> **Historical Record & Implementation Status**: At Feature 003 completion (`2026-11-08`), Option A was deferred as a cross-cutting proposal. Subsequently (before Feature 007), migrations [`20261218000033`](../../supabase/migrations/20261218000033_optimize_products_inventory_rls.sql)–[`20261218000037`](../../supabase/migrations/20261218000037_optimize_catalog_search_indexes.sql) implemented statement-level `InitPlan` permission resolution via `public.get_permitted_organization_ids(...)` on `products`, `product_costs`, and `inventory`, along with `fastupdate = off` trigram GIN and covering pagination indexes.
+
+Option A was originally documented as a proposed cross-cutting engineering task during Feature 003:
 
 ### 9.1 Architectural Concept
 Because `organization_id` and `auth.uid()` remain constant across a single HTTP query execution, permission verification does not inherently require row-by-row recomputation. Hoisting permission verification into an uncorrelated scalar subquery (`InitPlan`) or converting `check_user_permission` into inlinable `LANGUAGE sql STABLE` allows PostgreSQL to evaluate authorization exactly once per statement. In profiling, this reduced shared buffer hits from 197,412 to 142 and lowered E2E latency from 2,526 ms to 132 ms.

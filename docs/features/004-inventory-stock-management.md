@@ -1,7 +1,7 @@
 # Feature 004: Inventory & Stock Management — Technical Architecture & API Reference
 
-**Feature Branch:** `004-inventory-stock-management`  
-**Status:** Implemented & Verified (Phases 1–13 Complete)  
+- **Feature Branch:** `004-inventory-stock-management` *(merged; integrated with Feature 005 POS sales/returns and optimized in migrations `33` & `40`)*
+- **Status:** Implemented & Verified (`52/52` tasks in [Feature 004 Tasks](../../specs/004-inventory-stock-management/tasks.md))
 **Governing Documents:**
 - [BizFlow AI Constitution v1.1.0](../../.specify/memory/constitution.md)
 - [Feature 004 Specification](../../specs/004-inventory-stock-management/spec.md)
@@ -20,7 +20,7 @@ To guarantee ACID invariants and eliminate direct client tampering:
 1. **Layer 1: Internal Inventory Core (`public._execute_inventory_mutation_core`)**:
    - `SECURITY DEFINER` function ungranted to all client roles (`PUBLIC`, `authenticated`, `anon`).
    - Atomically acquires row locks (`FOR UPDATE`), evaluates numeric bounds and lifecycle guards, updates `public.inventory`, appends immutable entries to `public.stock_movements`, snapshots costs into `public.stock_movement_costs`, and increments optimistic concurrency counter `version`.
-   - Designed for internal reuse by the upcoming Feature 005 POS checkout transaction.
+   - Invoked internally by Feature 005 POS checkout, sale return, and sale void procedures (`execute_sale`, `execute_sale_return`, `void_sale`).
 2. **Layer 2: Authenticated Public Wrapper (`public.execute_stock_movement`)**:
    - The secure public API callable by `authenticated`.
    - Enforces authentication, active organization membership, granular RBAC permissions (`inventory:receive`, `inventory:adjust`), explicit `p_quantity_semantics` validation (`P0033`), canonical RFC 8785 SHA-256 idempotency evaluation, zero-delta stocktake persistence in `public.zero_delta_stocktakes`, and delegation to Layer 1.
@@ -71,7 +71,7 @@ CREATE TABLE public.stock_movements (
     organization_id UUID NOT NULL REFERENCES public.organizations(id) ON DELETE CASCADE,
     product_id UUID NOT NULL,
     inventory_id UUID NOT NULL,
-    movement_type TEXT NOT NULL CHECK (movement_type IN ('initial', 'restock', 'adjustment', 'damage', 'loss', 'internal_use')),
+    movement_type TEXT NOT NULL CHECK (movement_type IN ('initial', 'restock', 'adjustment', 'damage', 'loss', 'internal_use', 'sale', 'return')),
     quantity_delta NUMERIC(14, 4) NOT NULL,
     reason TEXT NOT NULL CHECK (length(trim(reason)) >= 3 AND length(reason) <= 500),
     reference_id TEXT CHECK (reference_id IS NULL OR length(trim(reference_id)) > 0),
@@ -148,10 +148,6 @@ CREATE TABLE public.zero_delta_stocktakes (
 
 ---
 
-## 6. Integration Contract for Feature 005 (POS Sales & Returns)
+## 6. Integration with Feature 005 (POS Sales & Returns) & Feature 007 (Analytics)
 
-When Feature 005 executes a sale:
-1. The POS sales stored procedure (`public.execute_sale`) runs as `SECURITY DEFINER`.
-2. It acquires product locks in ascending `product_id` order to eliminate ABBA deadlocks.
-3. For each line item, it directly invokes `public._execute_inventory_mutation_core(p_org_id, item.product_id, 'sale', -item.quantity, ...)` within the same PostgreSQL transaction.
-4. Stock reduction and sale record insertion are guaranteed atomic: if any item has insufficient stock (`INSUFFICIENT_STOCK`, `P0011`), the entire sale transaction rolls back cleanly.
+In Feature 005 (implemented in migration `21`), POS sales, returns, and voids (`public.execute_sale`, `public.execute_sale_return`, `public.void_sale`) acquire product locks in ascending `product_id` order and invoke `public._execute_inventory_mutation_core` (`'sale'` / `'return'`) within the same atomic PostgreSQL transaction. Feature 007 reads `inventory`, `stock_movements`, and `stock_movement_costs` (preserving the dual valuation gate) via read-only analytics RPCs without mutating inventory balances.
